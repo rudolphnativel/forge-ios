@@ -38,6 +38,9 @@ struct ImportModelView: View {
     @State private var placingPegs = false
     @State private var pegDiameter = 5.0
     @State private var pegLength = 8.0
+    @State private var showOpeningScan = false
+    @State private var openingFit: ContourFit?
+    @State private var isFitting = false
     @State private var showCorrection = false
     @State private var measuredLength: Double?
 
@@ -110,6 +113,9 @@ struct ImportModelView: View {
                         Slider(value: $scale, in: min(0.5, scale)...max(2, scale), step: 0.01).tint(Theme.accent)
                         Text(scale.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().frame(width: 56)
                     }
+                    if LiDAR.isAvailable {
+                        openingSection
+                    }
                     Toggle("Ajouter des pions de fixation", isOn: $placingPegs.animation(Theme.spring))
                         .tint(Theme.accent)
                     if placingPegs {
@@ -166,6 +172,9 @@ struct ImportModelView: View {
         } message: {
             Text("Mesurée sur le scan : \(Measure.mm(longestSide)). Entre la cote relevée au pied à coulisse : toute la pièce est mise à l'échelle.")
         }
+        .fullScreenCover(isPresented: $showOpeningScan) {
+            OpeningScanView { outline in fitOnOpening(outline) }
+        }
         .onChange(of: scale) { pegs.removeAll() }
         .onChange(of: axis) { pegs.removeAll() }
         .task {
@@ -177,6 +186,57 @@ struct ImportModelView: View {
     }
 
     static let types: [UTType] = ModelImport.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
+
+    /// Calage sur l'emplacement vide : bouton, puis écart mesuré et proposition d'échelle.
+    @ViewBuilder private var openingSection: some View {
+        if isFitting {
+            Label("Calage sur l'emplacement…", systemImage: "scope").foregroundStyle(Theme.accent)
+        } else if let fit = openingFit {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(fit.rmsError < 1.5 ? "La pièce correspond à l'emplacement" : "La forme diffère de l'emplacement",
+                      systemImage: fit.rmsError < 1.5 ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(fit.rmsError < 1.5 ? Theme.success : Theme.warning)
+                Text("Écart moyen \(Measure.mm(fit.rmsError)), au pire \(Measure.mm(fit.maxError)). L'emplacement est \(sizeDifference(fit.scale)).")
+                    .font(.footnote).foregroundStyle(.secondary)
+                HStack {
+                    if abs(fit.scale - 1) > 0.005 {
+                        Button("Ajuster la taille", systemImage: "arrow.up.left.and.arrow.down.right") {
+                            withAnimation(Theme.spring) { scale *= fit.scale }
+                            openingFit = nil
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accent)
+                    }
+                    Button("Refaire", systemImage: "arrow.clockwise") { showOpeningScan = true }
+                        .buttonStyle(.glass)
+                }
+            }
+        } else {
+            Button("Caler sur l'emplacement vide", systemImage: "scope") { showOpeningScan = true }
+                .buttonStyle(.glass)
+        }
+    }
+
+    private func sizeDifference(_ s: Double) -> String {
+        let pct = abs(s - 1) * 100
+        if pct < 0.5 { return "à la même taille" }
+        return (s > 1 ? "plus grand" : "plus petit") + " de " + pct.formatted(.number.precision(.fractionLength(1))) + " %"
+    }
+
+    private func fitOnOpening(_ outline: HoleOutline) {
+        let mesh = result
+        isFitting = true
+        Task {
+            let fit = await Task.detached(priority: .userInitiated) { () -> ContourFit? in
+                guard let s = Fit2D.silhouette(of: mesh) else { return nil }
+                return Fit2D.fit(s.outline, onto: outline.contour, allowScale: true)
+            }.value
+            withAnimation(Theme.spring) {
+                openingFit = fit
+                isFitting = false
+            }
+        }
+    }
 
     /// Plus grande dimension de la pièce telle qu'affichée (échelle comprise).
     private var longestSide: Double {

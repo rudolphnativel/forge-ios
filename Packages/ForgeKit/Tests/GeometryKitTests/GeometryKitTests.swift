@@ -224,6 +224,43 @@ final class MeshTests: XCTestCase {
     }
 }
 
+final class FitTests: XCTestCase {
+    func testConvexHull() {
+        let pts = [Vec2(0, 0), Vec2(10, 0), Vec2(10, 10), Vec2(0, 10), Vec2(5, 5), Vec2(3, 7)]
+        let hull = Fit2D.convexHull(pts)
+        XCTAssertEqual(hull.count, 4)
+        XCTAssertEqual(hull.area, 100, accuracy: 1e-9)
+    }
+
+    func testFitRecoversRotationTranslationAndScale() throws {
+        // Cache en forme de goutte (asymétrique) et emplacement : même forme, tournée, déplacée, 5 % plus grande.
+        let shape = Contour((0..<60).map { i -> Vec2 in
+            let a = Double(i) / 60 * 2 * .pi
+            let r = 20 + 6 * cos(a) + 2 * sin(2 * a)
+            return Vec2(r * cos(a), 0.6 * r * sin(a))
+        })
+        let target = Contour(shape.points.map { $0.rotated(by: 0.5) * 1.05 + Vec2(40, -12) })
+        let fit = try XCTUnwrap(Fit2D.fit(shape, onto: target))
+        XCTAssertEqual(fit.scale, 1.05, accuracy: 0.01)
+        XCTAssertLessThan(fit.rmsError, 0.3)
+    }
+
+    func testFitWithoutScaleReportsMismatch() throws {
+        let shape = Contour.roundedRectangle(width: 60, height: 30, cornerRadius: 5)
+        let target = shape.scaled(by: 1.04, around: .zero).translated(by: Vec2(5, 5))
+        let fit = try XCTUnwrap(Fit2D.fit(shape, onto: target, allowScale: false))
+        XCTAssertEqual(fit.scale, 1)
+        XCTAssertGreaterThan(fit.maxError, 0.4)
+    }
+
+    func testSilhouetteOfPlate() throws {
+        let plate = try ParametricParts.plate(width: 50, length: 30, thickness: 3)
+        let s = try XCTUnwrap(Fit2D.silhouette(of: plate))
+        XCTAssertGreaterThan(abs(s.plane.normal.z), 0.99)
+        XCTAssertEqual(s.outline.area, 50 * 30, accuracy: 30)
+    }
+}
+
 final class ExportTests: XCTestCase {
     func testBinarySTLRoundTrip() throws {
         let plug = try ParametricParts.roundPlug(holeDiameter: 20, settings: PlugSettings())

@@ -22,7 +22,8 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 - À faire : extraction automatique du bord sur scan photogrammétrique ; fentes de flexion (Manifold).
 
 ### Phase 3 · Miroir — premier jet (scan ou import + symétrie + échelle + pions de fixation posés au doigt)
-- À faire : parcours deux scans (cache monté côté opposé + emplacement vide), plan de symétrie par 3 repères, recalage ICP, soudure des deux faces.
+- Fait : relevé du contour de l'emplacement vide, calage de la silhouette du cache retourné (ICP 2D), écart en mm et ajustement de taille.
+- À faire : scan du cache encore monté (zone, sans le démonter), plan de symétrie par 3 repères, soudure de la face visible et des fixations relevées.
 
 ### Mode Réparer (ajouté le 2026-12-20)
 - Fait : scan du bord + consigne écrite → réglages par l'assistant embarqué.
