@@ -101,8 +101,8 @@ public struct ARPartPreview: UIViewRepresentable {
 
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: color)
-        material.roughness = 0.5
-        material.metallic = 0
+        material.roughness = .init(floatLiteral: 0.5)
+        material.metallic = .init(floatLiteral: 0)
         material.blending = .transparent(opacity: 0.85)
         return ModelEntity(mesh: resource, materials: [material])
     }
