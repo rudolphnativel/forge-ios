@@ -113,6 +113,8 @@ enum Route: Hashable {
     case atelier(AtelierSource)
     case create
     case importModel(WorkMode)
+    case capture(WorkMode)
+    case capturedModel(WorkMode, URL)
     case project(PersistentIdentifier)
 
     @MainActor @ViewBuilder
@@ -124,6 +126,8 @@ enum Route: Hashable {
         case .atelier(let source): AtelierView(source: source, path: path)
         case .create: CreateView(path: path)
         case .importModel(let mode): ImportModelView(mode: mode, path: path)
+        case .capture(let mode): CaptureView(mode: mode, path: path)
+        case .capturedModel(let mode, let url): ImportModelView(mode: mode, path: path, preloaded: url)
         case .project(let id): ProjectDetailView(id: id)
         }
     }

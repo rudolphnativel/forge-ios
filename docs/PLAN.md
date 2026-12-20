@@ -12,7 +12,8 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 ### Phase 1 · Scan et mesure — en partie
 - Fait : session ARKit avec maillage LiDAR en direct, relevé de points au toucher, anneau de couverture, aide contextuelle.
 - Fait : import USDZ/OBJ/STL/PLY.
-- À faire : Object Capture (photogrammétrie guidée) pour le détail fin et le scan complet toutes faces ; détection d'une pièce de 2 € pour l'échelle ; outil de mesure entre deux points.
+- Fait : scan complet toutes faces (Object Capture : tours guidés, retournement de la pièce, reconstruction sur l'iPhone), ouvert dans Miroir ou Copier ; correction d'échelle par une cote mesurée.
+- À faire : détection d'une pièce de 2 € pour l'échelle ; outil de mesure entre deux points ; scan photogrammétrique d'un trou pour en extraire le bord automatiquement.
 
 ### Phase 2 · Combler — premier jet
 - Fait : contour du trou (plan des moindres carrés, lissage), bouchon avec jeu, profondeur, lèvre, chanfrein, version creuse ; correction d'une cote au pied à coulisse ; saisie manuelle ; export STL/3MF/OBJ ; contrôle d'imprimabilité ; 24 tests.

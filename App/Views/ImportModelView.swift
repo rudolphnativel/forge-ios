@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
 struct ImportModelView: View {
     let mode: WorkMode
     @Binding var path: NavigationPath
+    /// Modèle à ouvrir directement (sortie du scan complet).
+    var preloaded: URL?
     @Environment(\.modelContext) private var context
 
     enum MirrorAxis: String, CaseIterable, Identifiable {
@@ -32,6 +34,8 @@ struct ImportModelView: View {
     @State private var showExport = false
     @State private var error: String?
     @State private var saved = false
+    @State private var showCorrection = false
+    @State private var measuredLength: Double?
 
     private var result: Mesh {
         guard let m = original else { return Mesh() }
@@ -48,11 +52,19 @@ struct ImportModelView: View {
                 ContentUnavailableView {
                     Label(mode == .mirror ? "Pièce à retourner" : "Pièce à copier", systemImage: mode.systemImage)
                 } description: {
-                    Text("Importe le scan de la pièce (USDZ, OBJ, STL, PLY), par exemple depuis l'app Fichiers ou une app de scan. Le scan complet dans Forge arrive à la prochaine étape.")
+                    Text("Scanne la pièce sur toutes ses faces avec l'iPhone, ou importe un modèle existant (USDZ, OBJ, STL, PLY).")
                 } actions: {
-                    Button("Choisir un fichier", systemImage: "folder") { showImporter = true }
-                        .buttonStyle(.glassProminent)
-                        .tint(Theme.accent)
+                    if FullCapture.isSupported {
+                        Button("Scanner la pièce", systemImage: "camera.viewfinder") { path.append(Route.capture(mode)) }
+                            .buttonStyle(.glassProminent)
+                            .tint(Theme.accent)
+                        Button("Importer un fichier", systemImage: "folder") { showImporter = true }
+                            .buttonStyle(.glass)
+                    } else {
+                        Button("Choisir un fichier", systemImage: "folder") { showImporter = true }
+                            .buttonStyle(.glassProminent)
+                            .tint(Theme.accent)
+                    }
                 }
             } else {
                 let r = result
@@ -74,7 +86,7 @@ struct ImportModelView: View {
                     }
                     HStack {
                         Text("Échelle")
-                        Slider(value: $scale, in: 0.5...2, step: 0.01).tint(Theme.accent)
+                        Slider(value: $scale, in: min(0.5, scale)...max(2, scale), step: 0.01).tint(Theme.accent)
                         Text(scale.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().frame(width: 56)
                     }
                     if !r.isWatertight {
@@ -91,6 +103,9 @@ struct ImportModelView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if original != nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Corriger une cote", systemImage: "ruler") { showCorrection = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") {
                         context.insert(Project(name: "\(mode.title) – \(fileName)", mode: mode, summary: fileName, mesh: result))
@@ -104,11 +119,22 @@ struct ImportModelView: View {
             }
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: Self.types) { res in
-            load(res)
+            load(res, secured: true)
         }
         .sheet(isPresented: $showExport) {
             ExportPanel(mesh: result, name: "\(mode.title) \(fileName)")
                 .presentationDetents([.medium, .large])
+        }
+        .alert("Corriger la plus grande longueur", isPresented: $showCorrection) {
+            TextField("Longueur mesurée (mm)", value: $measuredLength, format: .number)
+                .keyboardType(.decimalPad)
+            Button("Appliquer") { applyCorrection() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Mesurée sur le scan : \(Measure.mm(longestSide)). Entre la cote relevée au pied à coulisse : toute la pièce est mise à l'échelle.")
+        }
+        .task {
+            if let url = preloaded, original == nil { load(.success(url), secured: false) }
         }
         .alert("Import impossible", isPresented: .constant(error != nil)) {
             Button("OK") { error = nil }
@@ -117,10 +143,22 @@ struct ImportModelView: View {
 
     static let types: [UTType] = ModelImport.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
 
-    private func load(_ res: Result<URL, Error>) {
+    /// Plus grande dimension de la pièce telle qu'affichée (échelle comprise).
+    private var longestSide: Double {
+        let s = result.size
+        return max(s.x, s.y, s.z)
+    }
+
+    private func applyCorrection() {
+        guard let target = measuredLength, target > 0, longestSide > 0 else { return }
+        withAnimation(Theme.spring) { scale *= target / longestSide }
+        saved = false
+    }
+
+    private func load(_ res: Result<URL, Error>, secured: Bool) {
         do {
             let url = try res.get()
-            let access = url.startAccessingSecurityScopedResource()
+            let access = secured && url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             original = try ModelImport.load(url)
             fileName = url.deletingPathExtension().lastPathComponent
