@@ -35,6 +35,20 @@ public final class EdgeScanner {
     /// Message court affiché à l'utilisateur.
     public private(set) var hint: String = "Vise la zone à réparer, à 20 ou 30 cm"
     public private(set) var isRunning = false
+    /// Mode mesure : deux touchers donnent une distance au lieu de points de bord.
+    public private(set) var isMeasuring = false
+
+    public func toggleMeasuring() {
+        isMeasuring.toggle()
+        if !isMeasuring { clearMeasure() }
+    }
+    /// Points de la mesure en cours (0 à 2), en mm.
+    public private(set) var measurePoints: [Vec3] = []
+    /// Distance entre les deux points de mesure (mm).
+    public var measuredDistance: Double? {
+        measurePoints.count == 2 ? measurePoints[0].distance(to: measurePoints[1]) : nil
+    }
+    @ObservationIgnored private var measureMarkers: [AnchorEntity] = []
 
     /// Nombre de faces de maillage jugé suffisant pour une petite zone.
     public var targetFaceCount = 6_000
@@ -116,10 +130,16 @@ public final class EdgeScanner {
             world = SIMD3(c.x, c.y, c.z)
         }
         guard let p = world else { return false }
+        if isMeasuring {
+            if measurePoints.count == 2 { clearMeasure() }
+            measurePoints.append(Self.millimeters(p))
+            measureMarkers.append(addMarker(at: p, in: view, color: UIColor(red: 0.1, green: 0.45, blue: 0.95, alpha: 1)))
+            return true
+        }
         edgePoints.append(Self.millimeters(p))
         let cam = view.cameraTransform.translation
         viewerPosition = Self.millimeters(cam)
-        addMarker(at: p, in: view)
+        markers.append(addMarker(at: p, in: view, color: UIColor(red: 0.95, green: 0.42, blue: 0.11, alpha: 1)))
         return true
     }
 
@@ -140,15 +160,18 @@ public final class EdgeScanner {
         HoleOutline.fromEdgePoints(edgePoints, viewer: viewerPosition)
     }
 
-    private func addMarker(at p: SIMD3<Float>, in view: ARView) {
+    public func clearMeasure() {
+        measurePoints.removeAll()
+        for m in measureMarkers { arView?.scene.removeAnchor(m) }
+        measureMarkers.removeAll()
+    }
+
+    private func addMarker(at p: SIMD3<Float>, in view: ARView, color: UIColor) -> AnchorEntity {
         let anchor = AnchorEntity(world: p)
-        let sphere = ModelEntity(
-            mesh: .generateSphere(radius: 0.002),
-            materials: [SimpleMaterial(color: UIColor(red: 0.95, green: 0.42, blue: 0.11, alpha: 1), isMetallic: false)]
-        )
+        let sphere = ModelEntity(mesh: .generateSphere(radius: 0.002), materials: [SimpleMaterial(color: color, isMetallic: false)])
         anchor.addChild(sphere)
         view.scene.addAnchor(anchor)
-        markers.append(anchor)
+        return anchor
     }
 
     // MARK: Maillage

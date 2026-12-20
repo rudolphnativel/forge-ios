@@ -29,6 +29,13 @@ struct ScanEdgeView: View {
                     Spacer()
                     CoverageRing(progress: scanner.coverage)
                 }
+                if scanner.isMeasuring {
+                    if let d = scanner.measuredDistance {
+                        MeasureBadge("Distance", value: d, tolerance: 2)
+                    } else {
+                        HintBanner("Mesure : touche deux points", systemImage: "ruler")
+                    }
+                }
                 Spacer()
                 if mode == .repair {
                     TextField("Ta consigne : « bouche à ras, bien serré »", text: $instruction, axis: .vertical)
@@ -44,7 +51,12 @@ struct ScanEdgeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Saisir les cotes", systemImage: "ruler") { path.append(Route.manualPlug) }
+                Button(scanner.isMeasuring ? "Fin de la mesure" : "Mesurer", systemImage: scanner.isMeasuring ? "checkmark" : "ruler") {
+                    scanner.toggleMeasuring()
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Saisir les cotes", systemImage: "keyboard") { path.append(Route.manualPlug) }
             }
         }
         .task {
