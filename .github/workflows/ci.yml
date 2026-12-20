@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version de Xcode
+        run: xcodebuild -version
+      - name: Tests des paquets (géométrie, assistant)
+        working-directory: Packages/ForgeKit
+        run: swift test
+      - name: Compilation de l'app pour iPhone (sans signature)
+        run: |
+          xcodebuild build \
+            -project Forge.xcodeproj \
+            -scheme Forge \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO

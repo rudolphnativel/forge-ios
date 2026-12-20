@@ -1,0 +1,32 @@
+# Plan de réalisation
+
+Le plan complet (étude de marché, design, vente, risques) est le document :
+https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
+
+## Où on en est
+
+### Phase 0 · Fondations — faite (à valider sur l'iPhone)
+- Projet Xcode iOS 26, paquet ForgeKit (GeometryKit, ScanKit, AIKit, DesignSystem), CI GitHub Actions.
+- Design clair Liquid Glass, accueil, choix du mode, réglages.
+
+### Phase 1 · Scan et mesure — en partie
+- Fait : session ARKit avec maillage LiDAR en direct, relevé de points au toucher, anneau de couverture, aide contextuelle.
+- Fait : import USDZ/OBJ/STL/PLY.
+- À faire : Object Capture (photogrammétrie guidée) pour le détail fin et le scan complet toutes faces ; détection d'une pièce de 2 € pour l'échelle ; outil de mesure entre deux points.
+
+### Phase 2 · Combler — premier jet
+- Fait : contour du trou (plan des moindres carrés, lissage), bouchon avec jeu, profondeur, lèvre, chanfrein, version creuse ; correction d'une cote au pied à coulisse ; saisie manuelle ; export STL/3MF/OBJ ; contrôle d'imprimabilité ; 24 tests.
+- À faire : extraction automatique du bord sur scan photogrammétrique ; aperçu AR dans le trou ; clips (Manifold).
+
+### Phase 3 · Miroir — premier jet (import + symétrie + échelle)
+- À faire : parcours deux scans (cache monté côté opposé + emplacement vide), plan de symétrie par 3 repères, recalage ICP, soudure des deux faces.
+
+### Mode Réparer (ajouté le 2026-12-20)
+- Fait : scan du bord + consigne écrite → réglages par l'assistant embarqué.
+- À faire : pièce qui suit la surface courbe et reconstruit la partie arrachée (cloud, phase 4).
+
+### Phase 4 · Créer — premier jet embarqué
+- Fait : description → fiche technique (Foundation Models ou règles) → pièce paramétrique.
+- À faire : service CAO (build123d) + Claude pour les pièces libres, STEP.
+
+### Phases 5 et 6 · Vente, lancement — après validation, compte Apple payant.

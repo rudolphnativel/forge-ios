@@ -1,0 +1,154 @@
+import AIKit
+import DesignSystem
+import GeometryKit
+import SwiftData
+import SwiftUI
+
+/// Atelier : la pièce en 3D, les curseurs qui la modifient en direct, les cotes de contrôle.
+struct AtelierView: View {
+    let source: AtelierSource
+    @Binding var path: NavigationPath
+
+    @Environment(\.modelContext) private var context
+    @State private var settings = PlugSettings()
+    @State private var contour: Contour
+    @State private var mesh = Mesh()
+    @State private var error: String?
+    @State private var aiSummary: String?
+    @State private var isThinking = false
+    @State private var showExport = false
+    @State private var correctedWidth: Double?
+    @State private var showCorrection = false
+    @State private var saved = false
+
+    init(source: AtelierSource, path: Binding<NavigationPath>) {
+        self.source = source
+        self._path = path
+        self._contour = State(initialValue: source.contour)
+        self._settings = State(initialValue: source.initialSettings)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                MeshPreview(mesh: mesh)
+                    .background(Theme.background)
+                measures
+                    .padding(.top, 8)
+            }
+            .frame(maxHeight: .infinity)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if isThinking {
+                        Label("L'assistant lit ta consigne…", systemImage: "sparkles")
+                            .foregroundStyle(Theme.accent)
+                    } else if let s = aiSummary {
+                        Label(s, systemImage: "sparkles").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    MillimeterSlider("Jeu (de chaque côté)", value: $settings.clearance, in: 0...1, step: 0.05)
+                    MillimeterSlider("Profondeur", value: $settings.depth, in: 1...40, step: 0.5)
+                    MillimeterSlider("Lèvre (0 = affleurant)", value: $settings.lipWidth, in: 0...8, step: 0.5)
+                    if settings.lipWidth > 0 {
+                        MillimeterSlider("Épaisseur de lèvre", value: $settings.lipThickness, in: 0.6...5, step: 0.2)
+                    }
+                    MillimeterSlider("Chanfrein d'entrée", value: $settings.chamfer, in: 0...2, step: 0.1)
+                    Toggle("Pièce creuse (économise la matière)", isOn: Binding(
+                        get: { settings.wallThickness > 0 },
+                        set: { settings.wallThickness = $0 ? 1.6 : 0 }
+                    ))
+                    .tint(Theme.accent)
+                }
+                .padding(20)
+            }
+            .frame(height: 330)
+            .background(Theme.surface)
+        }
+        .navigationTitle(source.mode == .repair ? "Réparer" : "Bouchon")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Corriger une cote", systemImage: "ruler") { showCorrection = true }
+            }
+            ToolbarItem(placement: .bottomBar) {
+                Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") { save() }
+                    .disabled(mesh.isEmpty || saved)
+            }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) {
+                Button("Exporter", systemImage: "square.and.arrow.up") { showExport = true }
+                    .buttonStyle(.glassProminent)
+                    .tint(Theme.accent)
+                    .disabled(mesh.isEmpty)
+            }
+        }
+        .onChange(of: settings) { rebuild() }
+        .onChange(of: contour) { rebuild() }
+        .task {
+            rebuild()
+            if !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty {
+                isThinking = true
+                let fit = await PartAssistant().fit(for: source.instruction, base: settings)
+                withAnimation(Theme.spring) {
+                    settings = fit.settings
+                    aiSummary = fit.summary
+                    isThinking = false
+                }
+            }
+        }
+        .sheet(isPresented: $showExport) {
+            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName)
+                .presentationDetents([.medium, .large])
+        }
+        .alert("Corriger la largeur du trou", isPresented: $showCorrection) {
+            TextField("Largeur mesurée (mm)", value: $correctedWidth, format: .number)
+                .keyboardType(.decimalPad)
+            Button("Appliquer") {
+                if let w = correctedWidth, w > 1 { contour = contour.scaled(toWidth: w) }
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Mesurée au scan : \(Measure.mm(contour.size.x)). Entre la cote relevée au pied à coulisse ; la forme est ajustée en proportion.")
+        }
+    }
+
+    private var defaultName: String {
+        source.mode == .repair ? "Pièce de réparation" : "Bouchon \(Measure.mm(contour.size.x, decimals: 0))"
+    }
+
+    @ViewBuilder private var measures: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                if abs(contour.size.x - contour.size.y) < 0.5 {
+                    MeasureBadge("Ø trou", value: contour.equivalentDiameter, tolerance: source.planarityError)
+                } else {
+                    MeasureBadge("Trou", value: contour.size.x, tolerance: source.planarityError)
+                    MeasureBadge("×", value: contour.size.y)
+                }
+            }
+            if let e = error {
+                Label(e, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
+                    .padding(10)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 14))
+            }
+        }
+    }
+
+    private func rebuild() {
+        do {
+            let m = try PlugBuilder.build(hole: contour, settings: settings, smoothing: source.planarityError == nil ? 0 : 2)
+            mesh = m
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func save() {
+        let summary = "Trou \(Measure.mm(contour.size.x)) × \(Measure.mm(contour.size.y)), jeu \(Measure.mm(settings.clearance, decimals: 2))"
+        context.insert(Project(name: defaultName, mode: source.mode, summary: summary, mesh: PlugBuilder.printable(mesh)))
+        withAnimation(Theme.spring) { saved = true }
+    }
+}

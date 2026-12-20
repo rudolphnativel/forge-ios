@@ -1,0 +1,69 @@
+import Foundation
+import GeometryKit
+import SwiftData
+
+/// Les façons de fabriquer une pièce.
+enum WorkMode: String, Codable, CaseIterable, Identifiable {
+    case fill      // Combler : bouchon d'un trou
+    case repair    // Réparer : scan + consigne écrite, l'IA règle la pièce qui comble
+    case mirror    // Miroir : jumeau symétrique d'une pièce
+    case copy      // Copier : pièce à l'identique
+    case create    // Créer : pièce décrite en français
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .fill: "Combler"
+        case .repair: "Réparer"
+        case .mirror: "Miroir"
+        case .copy: "Copier"
+        case .create: "Créer"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .fill: "Scanne un trou, obtiens le bouchon qui s'emboîte"
+        case .repair: "Scanne la zone arrachée et dis ce que tu veux : l'IA règle la pièce"
+        case .mirror: "Le cache gauche devient le cache droit"
+        case .copy: "Refais une pièce à l'identique à partir d'un scan"
+        case .create: "Décris la pièce, elle est fabriquée aux bonnes cotes"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .fill: "circle.dashed.inset.filled"
+        case .repair: "wand.and.stars"
+        case .mirror: "arrow.left.and.right.righttriangle.left.righttriangle.right"
+        case .copy: "square.on.square"
+        case .create: "text.bubble"
+        }
+    }
+}
+
+/// Un projet sauvegardé : la pièce finale et ce qu'il faut pour la refaire.
+@Model
+final class Project {
+    var name: String
+    var modeRaw: String
+    var createdAt: Date
+    var summary: String
+    /// Pièce au format STL binaire (mm), stockée hors de la base.
+    @Attribute(.externalStorage) var meshData: Data
+
+    init(name: String, mode: WorkMode, summary: String, mesh: Mesh) {
+        self.name = name
+        self.modeRaw = mode.rawValue
+        self.createdAt = .now
+        self.summary = summary
+        self.meshData = MeshExporter.binarySTL(mesh, header: name)
+    }
+
+    var mode: WorkMode { WorkMode(rawValue: modeRaw) ?? .fill }
+
+    var mesh: Mesh {
+        (try? MeshImporter.mesh(from: meshData, fileExtension: "stl")) ?? Mesh()
+    }
+}

@@ -1,0 +1,232 @@
+import XCTest
+@testable import GeometryKit
+
+final class ContourTests: XCTestCase {
+    func testCircleAreaAndDiameter() {
+        let c = Contour.circle(diameter: 20, segments: 360)
+        XCTAssertEqual(c.area, .pi * 100, accuracy: 0.1)
+        XCTAssertEqual(c.equivalentDiameter, 20, accuracy: 0.01)
+        XCTAssertGreaterThan(c.signedArea, 0)
+    }
+
+    func testOffsetShrinksAndGrows() {
+        let c = Contour.circle(diameter: 20, segments: 180)
+        XCTAssertEqual(c.offset(by: -0.5).equivalentDiameter, 19, accuracy: 0.02)
+        XCTAssertEqual(c.offset(by: 1.5).equivalentDiameter, 23, accuracy: 0.02)
+        XCTAssertEqual(c.offset(by: 1).count, c.count)
+    }
+
+    func testOffsetWorksOnClockwiseInput() {
+        let cw = Contour(Contour.circle(diameter: 10).points.reversed())
+        XCTAssertEqual(cw.offset(by: 1).equivalentDiameter, 12, accuracy: 0.05)
+    }
+
+    func testResampleKeepsShape() {
+        let r = Contour.roundedRectangle(width: 40, height: 20, cornerRadius: 3).resampled(count: 200)
+        XCTAssertEqual(r.count, 200)
+        XCTAssertEqual(r.size.x, 40, accuracy: 0.5)
+        XCTAssertEqual(r.size.y, 20, accuracy: 0.5)
+    }
+
+    func testSelfIntersectionDetected() {
+        let bowtie = Contour([Vec2(0, 0), Vec2(10, 10), Vec2(10, 0), Vec2(0, 10)])
+        XCTAssertTrue(bowtie.isSelfIntersecting)
+        XCTAssertFalse(Contour.circle(diameter: 10).isSelfIntersecting)
+    }
+
+    func testScaleToMeasuredWidth() {
+        let c = Contour.ellipse(width: 18.4, height: 10).scaled(toWidth: 20)
+        XCTAssertEqual(c.size.x, 20, accuracy: 1e-6)
+        XCTAssertEqual(c.size.y, 10 * 20 / 18.4, accuracy: 1e-6)
+    }
+
+    func testTriangulationCountAndArea() {
+        // Forme en L (concave).
+        let l = Contour([Vec2(0, 0), Vec2(20, 0), Vec2(20, 5), Vec2(5, 5), Vec2(5, 20), Vec2(0, 20)])
+        let tris = triangulate(l)
+        XCTAssertEqual(tris.count, 4)
+        let area = tris.reduce(0.0) { acc, t in
+            let a = l.points[t.0], b = l.points[t.1], c = l.points[t.2]
+            return acc + (b - a).cross(c - a) / 2
+        }
+        XCTAssertEqual(area, l.area, accuracy: 1e-9)
+    }
+}
+
+final class SolidTests: XCTestCase {
+    func testExtrudedCylinderIsWatertightWithRightVolume() {
+        let m = extrude(.circle(diameter: 10, segments: 256), from: 0, to: 5)
+        XCTAssertTrue(m.isWatertight)
+        XCTAssertEqual(m.signedVolume, .pi * 25 * 5, accuracy: 0.5)
+    }
+
+    func testTubeIsWatertight() throws {
+        let m = try ParametricParts.spacer(outerDiameter: 12, innerDiameter: 6, height: 10)
+        XCTAssertTrue(m.isWatertight)
+        XCTAssertEqual(m.signedVolume, .pi * (36 - 9) * 10, accuracy: 1)
+    }
+
+    func testRoundPlugIsPrintable() throws {
+        var s = PlugSettings()
+        s.clearance = 0.2; s.depth = 8; s.lipWidth = 1.5; s.lipThickness = 1.2; s.chamfer = 0.6
+        let plug = try ParametricParts.roundPlug(holeDiameter: 18.4, settings: s)
+        let report = PrintReport(plug)
+        XCTAssertTrue(report.isWatertight)
+        XCTAssertTrue(report.isPrintable)
+        // Largeur = trou + 2 × lèvre.
+        XCTAssertEqual(report.size.x, 18.4 + 3, accuracy: 0.05)
+        XCTAssertEqual(report.size.z, 8 + 1.2, accuracy: 1e-6)
+        // Le corps entre dans le trou avec le jeu demandé.
+        let bodyVolume = Double.pi * pow(9.0, 2) * (8 - 0.6)
+        XCTAssertGreaterThan(report.volume, bodyVolume * 0.95)
+    }
+
+    func testFlushPlugWithoutLip() throws {
+        var s = PlugSettings()
+        s.lipWidth = 0; s.chamfer = 0
+        let plug = try ParametricParts.rectangularPlug(width: 30, height: 12, cornerRadius: 2, settings: s)
+        XCTAssertTrue(plug.isWatertight)
+        XCTAssertEqual(plug.size.x, 30 - 0.4, accuracy: 0.3)
+    }
+
+    func testHollowPlugHasLessVolume() throws {
+        var s = PlugSettings()
+        let full = try ParametricParts.roundPlug(holeDiameter: 30, settings: s)
+        s.wallThickness = 1.6
+        let hollow = try ParametricParts.roundPlug(holeDiameter: 30, settings: s)
+        XCTAssertTrue(hollow.isWatertight)
+        XCTAssertLessThan(hollow.signedVolume, full.signedVolume * 0.6)
+        XCTAssertGreaterThan(hollow.signedVolume, 0)
+    }
+
+    func testFreeformHoleFromNoisyTaps() throws {
+        // Bord relevé au doigt sur un trou ovale incliné, avec du bruit.
+        let plane = Plane(origin: Vec3(100, 50, 20), normal: Vec3(0.2, 0.3, 1))
+        var rng = SeededRandom(seed: 42)
+        let taps = Contour.ellipse(width: 26, height: 16, segments: 14).points.map { p in
+            plane.lift(p + Vec2(rng.next(in: -0.3...0.3), rng.next(in: -0.3...0.3)), height: rng.next(in: -0.4...0.4))
+        }
+        let outline = try XCTUnwrap(HoleOutline.fromEdgePoints(taps, viewer: Vec3(100, 50, 400)))
+        XCTAssertGreaterThan(outline.plane.normal.dot(plane.normal), 0.99)
+        XCTAssertLessThan(outline.planarityError, 0.5)
+        let plug = try PlugBuilder.build(hole: outline.contour, settings: PlugSettings())
+        XCTAssertTrue(plug.isWatertight)
+        XCTAssertGreaterThan(plug.signedVolume, 0)
+    }
+
+    func testTooSmallHoleIsRejected() {
+        XCTAssertThrowsError(try ParametricParts.roundPlug(holeDiameter: 1, settings: PlugSettings()))
+    }
+
+    func testMirrorKeepsSolidValid() throws {
+        let plug = try ParametricParts.rectangularPlug(width: 30, height: 12, cornerRadius: 4, settings: PlugSettings())
+            .translated(by: Vec3(40, 0, 0))
+        let mirrored = plug.mirrored(across: Plane(origin: .zero, normal: Vec3(1, 0, 0)))
+        XCTAssertTrue(mirrored.isWatertight)
+        XCTAssertEqual(mirrored.signedVolume, plug.signedVolume, accuracy: 1e-6)
+        XCTAssertLessThan(mirrored.bounds!.max.x, 0)
+    }
+
+    func testPrintableOrientationPutsLipOnBed() throws {
+        let plug = try ParametricParts.roundPlug(holeDiameter: 20, settings: PlugSettings())
+        let p = PlugBuilder.printable(plug)
+        XCTAssertEqual(p.bounds!.min.z, 0, accuracy: 1e-9)
+        XCTAssertGreaterThan(p.signedVolume, 0)
+        // La couche la plus large (la lèvre) touche le plateau.
+        let bedWidth = p.vertices.filter { $0.z < 0.01 }.map(\.x).max() ?? 0
+        XCTAssertGreaterThan(bedWidth, 10.5)
+    }
+}
+
+final class MeshTests: XCTestCase {
+    /// Plaque carrée 3×3 cases dont la case centrale manque : un trou.
+    func gridWithHole() -> Mesh {
+        var m = Mesh()
+        for j in 0...3 { for i in 0...3 { m.vertices.append(Vec3(Double(i) * 10, Double(j) * 10, 0)) } }
+        for j in 0..<3 {
+            for i in 0..<3 where !(i == 1 && j == 1) {
+                let a = j * 4 + i, b = a + 1, c = a + 5, d = a + 4
+                m.triangles.append(Triangle(a, b, c))
+                m.triangles.append(Triangle(a, c, d))
+            }
+        }
+        return m
+    }
+
+    func testBoundaryLoopsFindHoleAndOuterEdge() {
+        let loops = gridWithHole().boundaryLoops()
+        XCTAssertEqual(loops.count, 2)
+        XCTAssertEqual(Set(loops.map(\.count)), [4, 12])
+    }
+
+    func testDetectHoleNearTap() throws {
+        let outline = try XCTUnwrap(HoleOutline.detect(in: gridWithHole(), near: Vec3(15, 15, 0), viewer: Vec3(15, 15, 100), maxDistance: 9))
+        XCTAssertEqual(outline.contour.area, 100, accuracy: 1e-6)
+        XCTAssertGreaterThan(outline.plane.normal.z, 0.99)
+    }
+
+    func testPlaneFit() throws {
+        let pts = [Vec3(0, 0, 1), Vec3(10, 0, 1), Vec3(0, 10, 1), Vec3(10, 10, 1), Vec3(5, 5, 1)]
+        let p = try XCTUnwrap(Plane.fit(pts, towards: Vec3(0, 0, -10)))
+        XCTAssertEqual(p.normal.z, -1, accuracy: 1e-9)
+        XCTAssertEqual(p.rmsError(pts), 0, accuracy: 1e-9)
+    }
+
+    func testWeldMergesDuplicates() {
+        let m = extrude(.circle(diameter: 10, segments: 32), from: 0, to: 2)
+        var soup = Mesh()
+        for t in m.triangles {
+            let base = soup.vertices.count
+            soup.vertices += [m.vertices[t.a], m.vertices[t.b], m.vertices[t.c]]
+            soup.triangles.append(Triangle(base, base + 1, base + 2))
+        }
+        XCTAssertFalse(soup.isWatertight)
+        let welded = soup.welded()
+        XCTAssertEqual(welded.vertices.count, m.vertices.count)
+        XCTAssertTrue(welded.isWatertight)
+    }
+}
+
+final class ExportTests: XCTestCase {
+    func testBinarySTLRoundTrip() throws {
+        let plug = try ParametricParts.roundPlug(holeDiameter: 20, settings: PlugSettings())
+        let data = MeshExporter.binarySTL(plug)
+        XCTAssertEqual(data.count, 84 + plug.triangles.count * 50)
+        let back = try MeshImporter.mesh(from: data, fileExtension: "stl")
+        XCTAssertTrue(back.isWatertight)
+        XCTAssertEqual(back.signedVolume, plug.signedVolume, accuracy: plug.signedVolume * 1e-4)
+    }
+
+    func testASCIISTLAndOBJRoundTrip() throws {
+        let cube = extrude(.roundedRectangle(width: 10, height: 10, cornerRadius: 0), from: 0, to: 10)
+        let fromSTL = try MeshImporter.mesh(from: Data(MeshExporter.asciiSTL(cube).utf8), fileExtension: "stl")
+        XCTAssertEqual(fromSTL.signedVolume, 1000, accuracy: 1e-6)
+        let fromOBJ = try MeshImporter.mesh(from: Data(MeshExporter.obj(cube).utf8), fileExtension: "obj")
+        XCTAssertEqual(fromOBJ.signedVolume, 1000, accuracy: 1e-6)
+    }
+
+    func testThreeMFIsZip() throws {
+        let plug = try ParametricParts.roundPlug(holeDiameter: 20, settings: PlugSettings())
+        let data = MeshExporter.threeMF(plug, name: "Bouchon <test>")
+        XCTAssertEqual(Array(data.prefix(4)), [0x50, 0x4B, 0x03, 0x04])
+        XCTAssertEqual(Array(data.suffix(22).prefix(4)), [0x50, 0x4B, 0x05, 0x06])
+    }
+
+    func testCRC32KnownValue() {
+        XCTAssertEqual(CRC32.checksum(Data("123456789".utf8)), 0xCBF43926)
+    }
+}
+
+/// Générateur pseudo-aléatoire reproductible pour les tests.
+struct SeededRandom {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return state
+    }
+    mutating func next(in range: ClosedRange<Double>) -> Double {
+        let u = Double(next() >> 11) / Double(1 << 53)
+        return range.lowerBound + u * (range.upperBound - range.lowerBound)
+    }
+}

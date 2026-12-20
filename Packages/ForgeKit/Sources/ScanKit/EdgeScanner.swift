@@ -1,0 +1,265 @@
+import Foundation
+import GeometryKit
+
+#if os(iOS)
+import ARKit
+import Observation
+import RealityKit
+import SwiftUI
+import UIKit
+
+/// Disponibilité du LiDAR sur l'appareil.
+public enum LiDAR {
+    public static var isAvailable: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh)
+        #endif
+    }
+}
+
+/// Session de scan : maillage LiDAR en direct, relevé des points touchés à l'écran.
+///
+/// Mode Combler : l'utilisateur fait le tour du bord du trou en touchant l'écran ;
+/// chaque toucher donne un point 3D sur la surface (en millimètres, repère du monde AR).
+@MainActor
+@Observable
+public final class EdgeScanner {
+    /// Points relevés sur le bord, dans l'ordre (mm).
+    public private(set) var edgePoints: [Vec3] = []
+    /// Position de la caméra au dernier toucher (mm) : sert à orienter le plan du trou.
+    public private(set) var viewerPosition: Vec3?
+    /// Couverture estimée du maillage, de 0 à 1.
+    public private(set) var coverage: Double = 0
+    /// Message court affiché à l'utilisateur.
+    public private(set) var hint: String = "Vise la zone à réparer, à 20 ou 30 cm"
+    public private(set) var isRunning = false
+
+    /// Nombre de faces de maillage jugé suffisant pour une petite zone.
+    public var targetFaceCount = 6_000
+
+    @ObservationIgnored weak var arView: ARView?
+    @ObservationIgnored private var markers: [AnchorEntity] = []
+
+    public init() {}
+
+    // MARK: Session
+
+    func attach(_ view: ARView) {
+        arView = view
+        start()
+    }
+
+    public func start() {
+        guard let view = arView, LiDAR.isAvailable else {
+            hint = "Cet iPhone n'a pas de LiDAR"
+            return
+        }
+        let config = ARWorldTrackingConfiguration()
+        config.sceneReconstruction = .mesh
+        config.environmentTexturing = .none
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+            config.frameSemantics.insert(.sceneDepth)
+        }
+        view.environment.sceneUnderstanding.options.insert(.collision)
+        view.environment.sceneUnderstanding.options.insert(.occlusion)
+        view.debugOptions.insert(.showSceneUnderstanding)
+        view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
+        isRunning = true
+    }
+
+    public func pause() {
+        arView?.session.pause()
+        isRunning = false
+    }
+
+    /// À appeler régulièrement (deux fois par seconde) pour mettre à jour la couverture et l'aide.
+    public func refresh() {
+        guard let frame = arView?.session.currentFrame else { return }
+        let faces = frame.anchors.compactMap { $0 as? ARMeshAnchor }.reduce(0) { $0 + $1.geometry.faces.count }
+        coverage = min(Double(faces) / Double(targetFaceCount), 1)
+        switch frame.camera.trackingState {
+        case .limited(.excessiveMotion): hint = "Bouge plus lentement"
+        case .limited(.insufficientFeatures): hint = "Plus de lumière, ou une surface moins lisse"
+        case .limited: hint = "Balaye doucement la zone"
+        case .notAvailable: hint = "Initialisation de la caméra…"
+        case .normal:
+            if coverage < 1 {
+                hint = "Tourne doucement autour de la zone"
+            } else if edgePoints.isEmpty {
+                hint = "Touche le bord du trou, point par point"
+            } else if edgePoints.count < 6 {
+                hint = "Continue le tour du bord (\(edgePoints.count) points)"
+            } else {
+                hint = "Tour terminé ? Touche « Créer la pièce »"
+            }
+        }
+    }
+
+    // MARK: Relevé des points
+
+    /// Relève le point de surface sous le doigt. Renvoie vrai si un point a été trouvé.
+    @discardableResult
+    public func addPoint(at screenPoint: CGPoint) -> Bool {
+        guard let view = arView else { return false }
+        var world: SIMD3<Float>?
+        // 1. Le maillage LiDAR (le plus fidèle à la forme réelle).
+        if let hit = view.hitTest(screenPoint, query: .nearest, mask: .sceneUnderstanding).first {
+            world = hit.position
+        // 2. À défaut, une surface estimée par ARKit.
+        } else if let ray = view.raycast(from: screenPoint, allowing: .estimatedPlane, alignment: .any).first {
+            let c = ray.worldTransform.columns.3
+            world = SIMD3(c.x, c.y, c.z)
+        }
+        guard let p = world else { return false }
+        edgePoints.append(Self.millimeters(p))
+        let cam = view.cameraTransform.translation
+        viewerPosition = Self.millimeters(cam)
+        addMarker(at: p, in: view)
+        return true
+    }
+
+    public func undoLastPoint() {
+        guard !edgePoints.isEmpty else { return }
+        edgePoints.removeLast()
+        if let m = markers.popLast() { arView?.scene.removeAnchor(m) }
+    }
+
+    public func clearPoints() {
+        edgePoints.removeAll()
+        for m in markers { arView?.scene.removeAnchor(m) }
+        markers.removeAll()
+    }
+
+    /// Contour du trou à partir des points relevés.
+    public func holeOutline() -> HoleOutline? {
+        HoleOutline.fromEdgePoints(edgePoints, viewer: viewerPosition)
+    }
+
+    private func addMarker(at p: SIMD3<Float>, in view: ARView) {
+        let anchor = AnchorEntity(world: p)
+        let sphere = ModelEntity(
+            mesh: .generateSphere(radius: 0.002),
+            materials: [SimpleMaterial(color: UIColor(red: 0.95, green: 0.42, blue: 0.11, alpha: 1), isMetallic: false)]
+        )
+        anchor.addChild(sphere)
+        view.scene.addAnchor(anchor)
+        markers.append(anchor)
+    }
+
+    // MARK: Maillage
+
+    /// Maillage LiDAR complet de la scène, en millimètres, sommets fusionnés.
+    public func sceneMesh() -> Mesh {
+        guard let anchors = arView?.session.currentFrame?.anchors.compactMap({ $0 as? ARMeshAnchor }) else { return Mesh() }
+        var mesh = Mesh()
+        for a in anchors { mesh.append(Self.mesh(from: a)) }
+        return mesh.welded(tolerance: 0.5)
+    }
+
+    /// Partie du maillage autour des points relevés (rayon en mm), pour un export léger.
+    public func meshAroundEdge(radius: Double = 60) -> Mesh {
+        guard !edgePoints.isEmpty else { return Mesh() }
+        let center = edgePoints.reduce(Vec3.zero, +) / Double(edgePoints.count)
+        let full = sceneMesh()
+        var out = Mesh(vertices: full.vertices, triangles: full.triangles.filter {
+            full.vertices[$0.a].distance(to: center) < radius
+        })
+        out = out.welded(tolerance: 0.01)
+        return out
+    }
+
+    static func mesh(from anchor: ARMeshAnchor) -> Mesh {
+        let g = anchor.geometry
+        let t = anchor.transform
+        var m = Mesh()
+        let vb = g.vertices
+        let vptr = vb.buffer.contents()
+        m.vertices.reserveCapacity(vb.count)
+        for i in 0..<vb.count {
+            let raw = vptr.advanced(by: vb.offset + vb.stride * i).assumingMemoryBound(to: Float.self)
+            let local = SIMD4<Float>(raw[0], raw[1], raw[2], 1)
+            let w = t * local
+            m.vertices.append(millimeters(SIMD3(w.x, w.y, w.z)))
+        }
+        let f = g.faces
+        let fptr = f.buffer.contents()
+        let perFace = f.indexCountPerPrimitive
+        guard perFace == 3 else { return m }
+        m.triangles.reserveCapacity(f.count)
+        for i in 0..<f.count {
+            var idx = [Int](repeating: 0, count: 3)
+            for k in 0..<3 {
+                let offset = (i * 3 + k) * f.bytesPerIndex
+                if f.bytesPerIndex == 4 {
+                    idx[k] = Int(fptr.load(fromByteOffset: offset, as: UInt32.self))
+                } else {
+                    idx[k] = Int(fptr.load(fromByteOffset: offset, as: UInt16.self))
+                }
+            }
+            m.triangles.append(Triangle(idx[0], idx[1], idx[2]))
+        }
+        return m
+    }
+
+    static func millimeters(_ p: SIMD3<Float>) -> Vec3 {
+        Vec3(Double(p.x) * 1000, Double(p.y) * 1000, Double(p.z) * 1000)
+    }
+}
+
+#if !targetEnvironment(simulator)
+/// Vue caméra AR du scan : maillage qui se dessine en direct, toucher pour relever un point.
+public struct ScanARView: UIViewRepresentable {
+    let scanner: EdgeScanner
+    let onTap: (Bool) -> Void
+
+    public init(scanner: EdgeScanner, onTap: @escaping (Bool) -> Void = { _ in }) {
+        self.scanner = scanner
+        self.onTap = onTap
+    }
+
+    public func makeUIView(context: Context) -> ARView {
+        let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+        view.renderOptions.insert(.disableMotionBlur)
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        view.addGestureRecognizer(tap)
+        scanner.attach(view)
+        return view
+    }
+
+    public func updateUIView(_ uiView: ARView, context: Context) {}
+
+    public static func dismantleUIView(_ uiView: ARView, coordinator: Coordinator) {
+        uiView.session.pause()
+    }
+
+    public func makeCoordinator() -> Coordinator { Coordinator(scanner: scanner, onTap: onTap) }
+
+    @MainActor
+    public final class Coordinator: NSObject {
+        let scanner: EdgeScanner
+        let onTap: (Bool) -> Void
+
+        init(scanner: EdgeScanner, onTap: @escaping (Bool) -> Void) {
+            self.scanner = scanner
+            self.onTap = onTap
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            onTap(scanner.addPoint(at: gesture.location(in: view)))
+        }
+    }
+}
+#else
+/// Le simulateur n'a ni caméra ni LiDAR : on affiche un message.
+public struct ScanARView: View {
+    public init(scanner: EdgeScanner, onTap: @escaping (Bool) -> Void = { _ in }) {}
+    public var body: some View {
+        ContentUnavailableView("Scan indisponible", systemImage: "camera.metering.unknown",
+                               description: Text("Le scan LiDAR fonctionne uniquement sur un iPhone Pro."))
+    }
+}
+#endif
+#endif
