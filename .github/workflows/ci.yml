@@ -9,7 +9,14 @@ jobs:
   build-and-test:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      # Le dépôt utilise des empreintes SHA-256, que actions/checkout ne gère pas : clone manuel.
+      - name: Récupération du code
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git clone --depth 1 --branch "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" \
+            "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --oneline
       - name: Version de Xcode
         run: xcodebuild -version
       - name: Tests des paquets (géométrie, assistant)
