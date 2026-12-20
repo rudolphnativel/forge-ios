@@ -55,11 +55,29 @@ struct AtelierView: View {
                         MillimeterSlider("Épaisseur de lèvre", value: $settings.lipThickness, in: 0.6...5, step: 0.2)
                     }
                     MillimeterSlider("Chanfrein d'entrée", value: $settings.chamfer, in: 0...2, step: 0.1)
-                    Toggle("Pièce creuse (économise la matière)", isOn: Binding(
+                    Toggle("Creux, ouvert dessous (plus souple, moins de matière)", isOn: Binding(
                         get: { settings.wallThickness > 0 },
-                        set: { settings.wallThickness = $0 ? 1.6 : 0 }
+                        set: { settings.wallThickness = $0 ? 1.2 : 0 }
                     ))
                     .tint(Theme.accent)
+                    if settings.wallThickness > 0 {
+                        MillimeterSlider("Épaisseur de paroi", value: $settings.wallThickness, in: 0.8...3, step: 0.1)
+                    }
+                    Toggle("À clipser derrière la tôle", isOn: Binding(
+                        get: { settings.snapFit },
+                        set: { on in
+                            settings.snapFit = on
+                            if on && settings.wallThickness == 0 { settings.wallThickness = 1.2 }
+                            if on { settings.depth = max(settings.depth, settings.panelThickness + 4) }
+                        }
+                    ))
+                    .tint(Theme.accent)
+                    if settings.snapFit {
+                        MillimeterSlider("Épaisseur de la tôle", value: $settings.panelThickness, in: 0.5...4, step: 0.1)
+                        MillimeterSlider("Bourrelet de retenue", value: $settings.beadHeight, in: 0.2...1, step: 0.05)
+                        Text("Imprime en PETG ou PLA souple. Commence avec un bourrelet de 0,3 à 0,4 mm.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(20)
             }

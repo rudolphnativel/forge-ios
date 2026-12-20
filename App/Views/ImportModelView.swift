@@ -34,8 +34,27 @@ struct ImportModelView: View {
     @State private var showExport = false
     @State private var error: String?
     @State private var saved = false
+    @State private var pegs: [Peg] = []
+    @State private var placingPegs = false
+    @State private var pegDiameter = 5.0
+    @State private var pegLength = 8.0
     @State private var showCorrection = false
     @State private var measuredLength: Double?
+
+    /// Pion de fixation posé sur la surface (repère de la pièce finale, mm).
+    struct Peg: Equatable {
+        var point: Vec3
+        var normal: Vec3
+    }
+
+    /// Pièce finale : modèle transformé + pions (légèrement enfoncés pour se souder à la surface).
+    private var finalMesh: Mesh {
+        var m = result
+        for p in pegs {
+            m.append(cylinder(base: p.point - p.normal * 0.6, axis: p.normal, diameter: pegDiameter, length: pegLength + 0.6))
+        }
+        return m
+    }
 
     private var result: Mesh {
         guard let m = original else { return Mesh() }
@@ -67,9 +86,11 @@ struct ImportModelView: View {
                     }
                 }
             } else {
-                let r = result
+                let r = finalMesh
                 ZStack(alignment: .top) {
-                    MeshPreview(mesh: r)
+                    MeshPreview(mesh: r, onTap: placingPegs ? { point, normal in
+                        withAnimation(Theme.spring) { pegs.append(Peg(point: point, normal: normal)) }
+                    } : nil)
                     HStack {
                         MeasureBadge("L", value: r.size.x)
                         MeasureBadge("l", value: r.size.y)
@@ -89,7 +110,19 @@ struct ImportModelView: View {
                         Slider(value: $scale, in: min(0.5, scale)...max(2, scale), step: 0.01).tint(Theme.accent)
                         Text(scale.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().frame(width: 56)
                     }
-                    if !r.isWatertight {
+                    Toggle("Ajouter des pions de fixation", isOn: $placingPegs.animation(Theme.spring))
+                        .tint(Theme.accent)
+                    if placingPegs {
+                        Text("Touche la face où le pion doit sortir. \(pegs.count) pion\(pegs.count > 1 ? "s" : "").")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        MillimeterSlider("Diamètre du pion", value: $pegDiameter, in: 2...15, step: 0.5)
+                        MillimeterSlider("Longueur du pion", value: $pegLength, in: 2...30, step: 0.5)
+                        if !pegs.isEmpty {
+                            Button("Retirer le dernier pion", systemImage: "arrow.uturn.backward") { _ = pegs.popLast() }
+                                .buttonStyle(.glass)
+                        }
+                    }
+                    if !result.isWatertight {
                         Label("Ce maillage n'est pas fermé : la plupart des trancheurs le réparent, mais vérifie l'aperçu.", systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(Theme.warning)
                     }
@@ -108,7 +141,7 @@ struct ImportModelView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") {
-                        context.insert(Project(name: "\(mode.title) – \(fileName)", mode: mode, summary: fileName, mesh: result))
+                        context.insert(Project(name: "\(mode.title) – \(fileName)", mode: mode, summary: fileName, mesh: finalMesh))
                         saved = true
                     }
                     .disabled(saved)
@@ -122,7 +155,7 @@ struct ImportModelView: View {
             load(res, secured: true)
         }
         .sheet(isPresented: $showExport) {
-            ExportPanel(mesh: result, name: "\(mode.title) \(fileName)")
+            ExportPanel(mesh: finalMesh, name: "\(mode.title) \(fileName)")
                 .presentationDetents([.medium, .large])
         }
         .alert("Corriger la plus grande longueur", isPresented: $showCorrection) {
@@ -133,6 +166,8 @@ struct ImportModelView: View {
         } message: {
             Text("Mesurée sur le scan : \(Measure.mm(longestSide)). Entre la cote relevée au pied à coulisse : toute la pièce est mise à l'échelle.")
         }
+        .onChange(of: scale) { pegs.removeAll() }
+        .onChange(of: axis) { pegs.removeAll() }
         .task {
             if let url = preloaded, original == nil { load(.success(url), secured: false) }
         }

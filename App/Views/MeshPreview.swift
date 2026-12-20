@@ -9,6 +9,8 @@ struct MeshPreview: UIViewRepresentable {
     var mesh: Mesh
     var tint: UIColor = UIColor(red: 0.79, green: 0.79, blue: 0.80, alpha: 1)
     var autoRotate = false
+    /// Toucher sur la pièce : point et normale de la surface, dans le repère du maillage (mm).
+    var onTap: ((Vec3, Vec3) -> Void)?
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
@@ -17,12 +19,38 @@ struct MeshPreview: UIViewRepresentable {
         view.allowsCameraControl = true
         view.preferredFramesPerSecond = 120
         view.scene = makeScene()
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        view.addGestureRecognizer(tap)
         update(view)
         return view
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.onTap = onTap
+        context.coordinator.center = mesh.bounds.map { ($0.min + $0.max) / 2 } ?? .zero
         update(view)
+    }
+
+    func makeCoordinator() -> Coordinator {
+        let c = Coordinator()
+        c.onTap = onTap
+        c.center = mesh.bounds.map { ($0.min + $0.max) / 2 } ?? .zero
+        return c
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var onTap: ((Vec3, Vec3) -> Void)?
+        var center = Vec3.zero
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard let onTap, let view = gesture.view as? SCNView else { return }
+            let hits = view.hitTest(gesture.location(in: view), options: [.searchMode: SCNHitTestSearchMode.closest.rawValue])
+            guard let hit = hits.first(where: { $0.node.name == "part" }) else { return }
+            let p = hit.localCoordinates, n = hit.localNormal
+            onTap(Vec3(Double(p.x), Double(p.y), Double(p.z)) + center,
+                  Vec3(Double(n.x), Double(n.y), Double(n.z)).normalized)
+        }
     }
 
     private func makeScene() -> SCNScene {

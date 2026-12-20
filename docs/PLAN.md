@@ -18,9 +18,10 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 ### Phase 2 · Combler — premier jet
 - Fait : contour du trou (plan des moindres carrés, lissage), bouchon avec jeu, profondeur, lèvre, chanfrein, version creuse ; correction d'une cote au pied à coulisse ; saisie manuelle ; export STL/3MF/OBJ ; contrôle d'imprimabilité ; 24 tests.
 - Fait : aperçu AR du bouchon dans le vrai trou (session du scan partagée, occlusion LiDAR, effet d'emboîtement).
-- À faire : extraction automatique du bord sur scan photogrammétrique ; clips (Manifold).
+- Fait : bouchon à clipser (bourrelet de retenue selon l'épaisseur de tôle), creux ouvert par-dessous pour fléchir.
+- À faire : extraction automatique du bord sur scan photogrammétrique ; fentes de flexion (Manifold).
 
-### Phase 3 · Miroir — premier jet (import + symétrie + échelle)
+### Phase 3 · Miroir — premier jet (scan ou import + symétrie + échelle + pions de fixation posés au doigt)
 - À faire : parcours deux scans (cache monté côté opposé + emplacement vide), plan de symétrie par 3 repères, recalage ICP, soudure des deux faces.
 
 ### Mode Réparer (ajouté le 2026-12-20)

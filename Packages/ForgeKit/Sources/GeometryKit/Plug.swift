@@ -12,8 +12,15 @@ public struct PlugSettings: Sendable, Codable, Equatable {
     public var lipThickness: Double = 1.2
     /// Chanfrein d'entrée en bas du bouchon, pour faciliter la pose.
     public var chamfer: Double = 0.6
-    /// Épaisseur de paroi si le bouchon est creux (0 = plein).
+    /// Épaisseur de paroi si le bouchon est creux (0 = plein). Le creux est ouvert par-dessous,
+    /// ce qui laisse la paroi fléchir pour un bouchon à clipser.
     public var wallThickness: Double = 0
+    /// Bourrelet de clipsage : le bouchon passe en force et reste accroché derrière la tôle.
+    public var snapFit: Bool = false
+    /// Épaisseur de la tôle ou de la paroi percée (position du bourrelet).
+    public var panelThickness: Double = 1.0
+    /// Saillie du bourrelet au-delà du corps du bouchon.
+    public var beadHeight: Double = 0.4
 
     public init() {}
 
@@ -67,13 +74,31 @@ public enum PlugBuilder {
         let minHalfWidth = min(body.size.x, body.size.y) / 2
         guard minHalfWidth > s.chamfer + 0.5 else { throw GeometryError.contourTooSmall }
 
-        let chamfer = min(s.chamfer, s.depth / 2)
+        let hollow = s.wallThickness > 0
+        var chamfer = min(s.chamfer, s.depth / 2)
+        // Le creux part du fond : le chanfrein doit rester plus fin que la paroi.
+        if hollow { chamfer = max(0, min(chamfer, s.wallThickness - 0.4)) }
         var layers: [Layer] = []
         if chamfer > 0 {
             layers.append(Layer(body.offset(by: -chamfer), z: -s.depth))
             layers.append(Layer(body, z: -s.depth + chamfer))
         } else {
             layers.append(Layer(body, z: -s.depth))
+        }
+        if s.snapFit {
+            // Rampe d'entrée (1,7 mm) jusqu'au bourrelet, puis face d'accroche presque plate
+            // juste derrière la tôle.
+            let t = max(s.panelThickness, 0.3)
+            let rampStart = -(t + 2.0)
+            let lowestAllowed = -s.depth + chamfer + 0.2
+            guard rampStart > lowestAllowed else {
+                throw GeometryError.invalidSettings("profondeur trop faible pour clipser : il faut au moins \(Int((t + 2.2 + chamfer).rounded(.up))) mm")
+            }
+            let bead = body.offset(by: min(max(s.beadHeight, 0.1), 1.5))
+            layers.append(Layer(body, z: rampStart))
+            layers.append(Layer(bead, z: -(t + 0.3)))
+            layers.append(Layer(bead, z: -(t + 0.15)))
+            layers.append(Layer(body, z: -t))
         }
         if s.lipWidth > 0 && s.lipThickness > 0 {
             let lip = hole.offset(by: s.lipWidth)
@@ -87,28 +112,16 @@ public enum PlugBuilder {
             layers.append(Layer(body, z: 0))
         }
 
-        var mesh = loft(layers)
+        guard hollow else { return loft(layers) }
 
-        if s.wallThickness > 0 {
-            // Bouchon creux : on retire un noyau en ajoutant une coque intérieure inversée.
-            let core = body.offset(by: -s.wallThickness)
-            guard min(core.size.x, core.size.y) > 1, s.depth > s.wallThickness + 0.5 else {
-                throw GeometryError.invalidSettings("paroi trop épaisse pour ce trou")
-            }
-            let topZ = (s.lipWidth > 0 && s.lipThickness > 0) ? s.lipThickness : 0
-            mesh = hollowed(mesh, core: core, floor: -s.depth + s.wallThickness, ceiling: topZ - s.wallThickness)
+        // Bouchon creux, ouvert par-dessous : économise la matière et laisse la paroi fléchir.
+        let core = body.offset(by: -s.wallThickness)
+        let topZ = (s.lipWidth > 0 && s.lipThickness > 0) ? s.lipThickness : 0
+        let ceiling = topZ - max(s.wallThickness, 0.8)
+        guard min(core.size.x, core.size.y) > 1, !core.isSelfIntersecting, ceiling > -s.depth + 1 else {
+            throw GeometryError.invalidSettings("paroi trop épaisse pour ce trou")
         }
-        return mesh
-    }
-
-    /// Creuse un bouchon pour économiser la matière : on ajoute une cavité fermée (bulle interne)
-    /// dont les faces regardent vers l'intérieur. Les trancheurs l'impriment comme une coque.
-    /// Une cavité ouverte viendra avec les opérations booléennes (Manifold).
-    static func hollowed(_ solid: Mesh, core: Contour, floor: Double, ceiling: Double) -> Mesh {
-        guard ceiling > floor + 0.5 else { return solid }
-        var cavity = extrude(core, from: floor, to: ceiling)
-        cavity.triangles = cavity.triangles.map(\.flipped)
-        return solid.appending(cavity)
+        return loftShell(outer: layers, inner: core, innerTop: ceiling)
     }
 
     /// Bouchon orienté pour l'impression : lèvre à plat sur le plateau.

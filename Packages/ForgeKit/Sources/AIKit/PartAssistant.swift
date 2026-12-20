@@ -138,6 +138,10 @@ struct GeneratedFit {
     var epaisseurLevre: Double
     @Guide(description: "Épaisseur de paroi si la pièce doit être creuse, 0 si pleine")
     var paroi: Double
+    @Guide(description: "Vrai si la pièce doit se clipser derrière une tôle ou une paroi")
+    var clipser: Bool
+    @Guide(description: "Épaisseur de la tôle ou de la paroi percée en millimètres, 1 si inconnue")
+    var epaisseurTole: Double
     @Guide(description: "Résumé de la demande en une phrase courte, en français")
     var resume: String
 }
@@ -179,6 +183,12 @@ enum OnDeviceModel {
         s.lipWidth = min(max(g.levre, 0), 15)
         s.lipThickness = min(max(g.epaisseurLevre, 0.6), 10)
         s.wallThickness = min(max(g.paroi, 0), 5)
+        if g.clipser {
+            s.snapFit = true
+            s.panelThickness = min(max(g.epaisseurTole, 0.3), 6)
+            if s.wallThickness == 0 { s.wallThickness = 1.2 }
+            s.depth = max(s.depth, s.panelThickness + 4)
+        }
         return FitInstruction(settings: s, summary: g.resume)
     }
 }
@@ -252,7 +262,14 @@ enum RuleBasedParser {
         if t.contains("affleur") || t.contains("à ras") || t.contains("a ras") || t.contains("sans lèvre") {
             s.lipWidth = 0; notes.append("affleurant")
         }
-        if t.contains("creux") { s.wallThickness = 1.6; notes.append("creux") }
+        if t.contains("creux") { s.wallThickness = 1.2; notes.append("creux") }
+        if t.contains("clip") {
+            s.snapFit = true
+            if s.wallThickness == 0 { s.wallThickness = 1.2 }
+            if let tole = value(after: ["tôle", "tole", "paroi"], in: t) { s.panelThickness = tole }
+            s.depth = max(s.depth, s.panelThickness + 4)
+            notes.append("à clipser")
+        }
         if let d = value(after: ["profondeur", "profond", "épaisseur", "epaisseur"], in: t) {
             s.depth = d; notes.append("profondeur \(fmt(d)) mm")
         }

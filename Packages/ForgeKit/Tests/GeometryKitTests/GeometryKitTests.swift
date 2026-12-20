@@ -114,6 +114,43 @@ final class SolidTests: XCTestCase {
         XCTAssertGreaterThan(plug.signedVolume, 0)
     }
 
+    func testSnapFitPlugHasBeadBehindPanel() throws {
+        var s = PlugSettings()
+        s.snapFit = true; s.panelThickness = 1.0; s.beadHeight = 0.4; s.depth = 8
+        let plug = try ParametricParts.roundPlug(holeDiameter: 20, settings: s)
+        XCTAssertTrue(plug.isWatertight)
+        // Le bourrelet dépasse le corps (Ø 19,6) de 0,4 mm de chaque côté, juste sous la tôle.
+        let beadRing = plug.vertices.filter { abs($0.z + 1.3) < 1e-6 }
+        let r = beadRing.map { ($0.x * $0.x + $0.y * $0.y).squareRoot() }.max() ?? 0
+        XCTAssertEqual(r, 9.8 + 0.4, accuracy: 0.02)
+    }
+
+    func testSnapFitNeedsEnoughDepth() {
+        var s = PlugSettings()
+        s.snapFit = true; s.panelThickness = 2; s.depth = 3
+        XCTAssertThrowsError(try ParametricParts.roundPlug(holeDiameter: 20, settings: s))
+    }
+
+    func testOpenHollowSnapPlug() throws {
+        var s = PlugSettings()
+        s.snapFit = true; s.wallThickness = 1.2; s.depth = 10
+        let solid = try ParametricParts.roundPlug(holeDiameter: 24, settings: PlugSettings(clearance: 0.2, depth: 10, lipWidth: 1.5, lipThickness: 1.2, chamfer: 0.6))
+        let shell = try ParametricParts.roundPlug(holeDiameter: 24, settings: s)
+        XCTAssertTrue(shell.isWatertight)
+        XCTAssertGreaterThan(shell.signedVolume, 0)
+        XCTAssertLessThan(shell.signedVolume, solid.signedVolume * 0.5)
+        // Ouvert par-dessous : des sommets du fond sont à l'intérieur du corps.
+        let bottom = shell.vertices.filter { abs($0.z + 10) < 1e-6 }
+        let minR = bottom.map { ($0.x * $0.x + $0.y * $0.y).squareRoot() }.min() ?? 0
+        XCTAssertEqual(minR, 11.8 - 1.2, accuracy: 0.05)
+    }
+
+    func testPegCylinder() {
+        let peg = cylinder(base: Vec3(10, 0, 0), axis: Vec3(0, 1, 1), diameter: 4, length: 6, segments: 128)
+        XCTAssertTrue(peg.isWatertight)
+        XCTAssertEqual(peg.signedVolume, .pi * 4 * 6, accuracy: 0.2)
+    }
+
     func testTooSmallHoleIsRejected() {
         XCTAssertThrowsError(try ParametricParts.roundPlug(holeDiameter: 1, settings: PlugSettings()))
     }

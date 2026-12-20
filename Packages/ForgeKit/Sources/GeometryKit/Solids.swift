@@ -79,13 +79,69 @@ public func loft(_ layers: [Layer]) -> Mesh {
         }
     }
     // Fond (normale vers le bas) et dessus (normale vers le haut).
-    let tris = triangulate(ordered[0].contour)
-    let top = (ordered.count - 1) * n
-    for (a, b, c) in tris {
+    for (a, b, c) in triangulate(ordered[0].contour) {
         mesh.triangles.append(Triangle(a, c, b))
+    }
+    let top = (ordered.count - 1) * n
+    for (a, b, c) in triangulate(ordered[ordered.count - 1].contour) {
         mesh.triangles.append(Triangle(top + a, top + b, top + c))
     }
     return mesh
+}
+
+/// Coque ouverte par-dessous : surface extérieure empilée (comme `loft`), cavité intérieure
+/// de contour `inner` qui monte du fond jusqu'à `innerTop`. Un seul maillage fermé, sans booléen.
+/// `inner` doit avoir le même nombre de points que les couches, et rester à l'intérieur de chacune.
+public func loftShell(outer layers: [Layer], inner: Contour, innerTop: Double) -> Mesh {
+    guard layers.count >= 2, let n = layers.first?.contour.count, n >= 3, inner.count == n,
+          layers.allSatisfy({ $0.contour.count == n }), let bottom = layers.first?.z, innerTop > bottom else { return Mesh() }
+    let ccw = layers[0].contour.signedArea >= 0
+    let ordered = layers.map { l -> Layer in ccw ? l : Layer(Contour(l.contour.points.reversed()), z: l.z) }
+    let core = inner.signedArea >= 0 ? inner : Contour(inner.points.reversed())
+
+    var mesh = Mesh()
+    for l in ordered {
+        mesh.vertices.append(contentsOf: l.contour.points.map { Vec3($0.x, $0.y, l.z) })
+    }
+    let innerBottom = mesh.vertices.count
+    mesh.vertices.append(contentsOf: core.points.map { Vec3($0.x, $0.y, bottom) })
+    let innerTopIndex = mesh.vertices.count
+    mesh.vertices.append(contentsOf: core.points.map { Vec3($0.x, $0.y, innerTop) })
+
+    for k in 0..<(ordered.count - 1) {
+        let lo = k * n, hi = (k + 1) * n
+        for i in 0..<n {
+            let j = (i + 1) % n
+            mesh.triangles.append(Triangle(lo + i, lo + j, hi + j))
+            mesh.triangles.append(Triangle(lo + i, hi + j, hi + i))
+        }
+    }
+    let top = (ordered.count - 1) * n
+    for (a, b, c) in triangulate(ordered[ordered.count - 1].contour) {
+        mesh.triangles.append(Triangle(top + a, top + b, top + c))
+    }
+    for i in 0..<n {
+        let j = (i + 1) % n
+        // Paroi de la cavité, normale vers l'axe.
+        mesh.triangles.append(Triangle(innerBottom + i, innerTopIndex + j, innerBottom + j))
+        mesh.triangles.append(Triangle(innerBottom + i, innerTopIndex + i, innerTopIndex + j))
+        // Anneau du fond, normale vers le bas.
+        mesh.triangles.append(Triangle(i, innerBottom + j, j))
+        mesh.triangles.append(Triangle(i, innerBottom + i, innerBottom + j))
+    }
+    // Plafond de la cavité, normale vers le bas.
+    for (a, b, c) in triangulate(core) {
+        mesh.triangles.append(Triangle(innerTopIndex + a, innerTopIndex + c, innerTopIndex + b))
+    }
+    return mesh
+}
+
+/// Cylindre plein (pion de fixation) de `base` vers `base + axis * length`.
+public func cylinder(base: Vec3, axis: Vec3, diameter: Double, length: Double, segments: Int = 32) -> Mesh {
+    let a = axis.normalized
+    let frame = Plane(origin: base, normal: a)
+    let local = extrude(.circle(diameter: diameter, segments: segments), from: 0, to: length)
+    return local.mapped { frame.lift(Vec2($0.x, $0.y), height: $0.z) }
 }
 
 /// Extrusion simple d'un contour entre deux hauteurs.

@@ -32,6 +32,15 @@ final class RuleBasedParserTests: XCTestCase {
         XCTAssertNil(RuleBasedParser.spec(for: "fais-moi un truc"))
     }
 
+    func testSnapFitInstruction() throws {
+        let f = RuleBasedParser.fit(for: "à clipser sur une tôle de 1,5 mm", base: PlugSettings())
+        XCTAssertTrue(f.settings.snapFit)
+        XCTAssertEqual(f.settings.panelThickness, 1.5)
+        XCTAssertGreaterThan(f.settings.wallThickness, 0)
+        let plug = try PlugBuilder.build(hole: .circle(diameter: 22), settings: f.settings)
+        XCTAssertTrue(plug.isWatertight)
+    }
+
     func testFitInstruction() {
         let f = RuleBasedParser.fit(for: "bien serré, étanche, à ras, profondeur 5 mm", base: PlugSettings())
         XCTAssertEqual(f.settings.clearance, 0.1)
