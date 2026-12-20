@@ -69,6 +69,9 @@ public final class EdgeScanner {
         isRunning = true
     }
 
+    /// Session AR en cours, partagée avec l'aperçu de la pièce dans le trou.
+    public var arSession: ARSession? { isRunning ? arView?.session : nil }
+
     public func pause() {
         arView?.session.pause()
         isRunning = false

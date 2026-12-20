@@ -139,6 +139,8 @@ struct AtelierSource: Hashable {
     var contour: Contour
     /// Écart moyen au plan (mm), affiché comme indice de confiance ; nil si saisi à la main.
     var planarityError: Double?
+    /// Plan du trou dans le repère du monde AR (mm), pour l'aperçu dans le trou réel.
+    var plane: Plane?
     /// Consigne écrite (mode Réparer).
     var instruction: String = ""
     var initialSettings = PlugSettings()

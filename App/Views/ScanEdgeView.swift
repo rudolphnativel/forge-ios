@@ -53,7 +53,7 @@ struct ScanEdgeView: View {
                 try? await Task.sleep(for: .milliseconds(400))
             }
         }
-        .onDisappear { scanner.pause() }
+        .onAppear { ActiveScan.scanner = scanner }
         .sensoryFeedback(trigger: tapCount) { _, _ in lastTapOK ? .impact(weight: .medium) : .error }
         .alert("Impossible de créer la pièce", isPresented: .constant(error != nil)) {
             Button("OK") { error = nil }
@@ -103,7 +103,14 @@ struct ScanEdgeView: View {
             mode: mode,
             contour: outline.contour,
             planarityError: outline.planarityError,
+            plane: outline.plane,
             instruction: instruction
         )))
     }
+}
+
+/// Scan en cours, gardé actif pendant le réglage pour l'aperçu de la pièce dans le trou.
+@MainActor
+enum ActiveScan {
+    static weak var scanner: EdgeScanner?
 }

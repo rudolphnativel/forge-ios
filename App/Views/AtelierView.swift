@@ -1,6 +1,7 @@
 import AIKit
 import DesignSystem
 import GeometryKit
+import ScanKit
 import SwiftData
 import SwiftUI
 
@@ -20,6 +21,7 @@ struct AtelierView: View {
     @State private var correctedWidth: Double?
     @State private var showCorrection = false
     @State private var saved = false
+    @State private var showAR = false
 
     init(source: AtelierSource, path: Binding<NavigationPath>) {
         self.source = source
@@ -70,6 +72,11 @@ struct AtelierView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Corriger une cote", systemImage: "ruler") { showCorrection = true }
             }
+            if canPreviewInAR {
+                ToolbarItem(placement: .bottomBar) {
+                    Button("Voir dans le trou", systemImage: "arkit") { showAR = true }
+                }
+            }
             ToolbarItem(placement: .bottomBar) {
                 Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") { save() }
                     .disabled(mesh.isEmpty || saved)
@@ -96,6 +103,7 @@ struct AtelierView: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $showAR) { arPreview }
         .sheet(isPresented: $showExport) {
             ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName)
                 .presentationDetents([.medium, .large])
@@ -110,6 +118,40 @@ struct AtelierView: View {
         } message: {
             Text("Mesurée au scan : \(Measure.mm(contour.size.x)). Entre la cote relevée au pied à coulisse ; la forme est ajustée en proportion.")
         }
+    }
+
+    private var canPreviewInAR: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        source.plane != nil && ActiveScan.scanner?.arSession != nil && !mesh.isEmpty
+        #endif
+    }
+
+    @ViewBuilder private var arPreview: some View {
+        #if !targetEnvironment(simulator)
+        if let session = ActiveScan.scanner?.arSession, let plane = source.plane {
+            ZStack(alignment: .top) {
+                ARPartPreview(session: session, part: mesh, plane: plane)
+                    .ignoresSafeArea()
+                VStack {
+                    HintBanner("Vise le trou : la pièce orange doit en épouser le bord", systemImage: "viewfinder")
+                    Spacer()
+                    GlassEffectContainer {
+                        HStack {
+                            MeasureBadge("Jeu", value: settings.clearance)
+                            Button("Fermer", systemImage: "xmark") { showAR = false }
+                                .buttonStyle(.glassProminent)
+                                .tint(Theme.accent)
+                                .controlSize(.large)
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: showAR)
+        }
+        #endif
     }
 
     private var defaultName: String {
