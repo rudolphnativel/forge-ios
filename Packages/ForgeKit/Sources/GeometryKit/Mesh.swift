@@ -165,6 +165,12 @@ public struct Mesh: Sendable, Codable, Equatable {
     /// Fusionne les sommets plus proches que `tolerance` (mm) et retire les triangles dégénérés.
     /// Indispensable après un import STL ou la fusion de morceaux de scan.
     public func welded(tolerance: Double = 1e-4) -> Mesh {
+        weldedKeepingTriangles(tolerance: tolerance).mesh
+    }
+
+    /// Comme `welded`, et renvoie aussi l'indice d'origine de chaque triangle conservé
+    /// (pour garder les couleurs alignées).
+    public func weldedKeepingTriangles(tolerance: Double = 1e-4) -> (mesh: Mesh, kept: [Int]) {
         struct Cell: Hashable { let x: Int; let y: Int; let z: Int }
         let inv = 1 / Swift.max(tolerance, 1e-9)
         func cell(_ p: Vec3) -> Cell {
@@ -195,9 +201,15 @@ public struct Mesh: Sendable, Codable, Equatable {
                 newVertices.append(p)
             }
         }
-        let tris = triangles
-            .map { Triangle(remap[$0.a], remap[$0.b], remap[$0.c]) }
-            .filter { $0.a != $0.b && $0.b != $0.c && $0.a != $0.c }
-        return Mesh(vertices: newVertices, triangles: tris)
+        var tris: [Triangle] = []
+        var kept: [Int] = []
+        for (i, t0) in triangles.enumerated() {
+            let t = Triangle(remap[t0.a], remap[t0.b], remap[t0.c])
+            if t.a != t.b && t.b != t.c && t.a != t.c {
+                tris.append(t)
+                kept.append(i)
+            }
+        }
+        return (Mesh(vertices: newVertices, triangles: tris), kept)
     }
 }

@@ -27,6 +27,10 @@ struct ImportModelView: View {
     }
 
     @State private var original: Mesh?
+    /// Couleurs du scan (une par triangle), si le fichier est texturé.
+    @State private var originalColors: [RGB]?
+    @State private var multicolor = false
+    @State private var filaments = 4
     @State private var fileName = ""
     @State private var axis: MirrorAxis = .x
     @State private var scale = 1.0
@@ -57,6 +61,19 @@ struct ImportModelView: View {
             m.append(cylinder(base: p.point - p.normal * 0.6, axis: p.normal, diameter: pegDiameter, length: pegLength + 0.6))
         }
         return m
+    }
+
+    /// Couleurs de la pièce finale (scan + pions gris), si le scan est en couleurs.
+    private var finalColors: [RGB]? {
+        guard let c = originalColors else { return nil }
+        let pegTriangles = finalMesh.triangles.count - c.count
+        return c + Array(repeating: RGB.gray, count: max(pegTriangles, 0))
+    }
+
+    /// Version multicolore réduite au nombre de filaments choisi.
+    private var multiColorPart: MultiColorPart? {
+        guard multicolor, let colors = finalColors else { return nil }
+        return PaintedMesh(mesh: finalMesh, triangleColors: colors).quantized(to: filaments)
     }
 
     private var result: Mesh {
@@ -90,8 +107,9 @@ struct ImportModelView: View {
                 }
             } else {
                 let r = finalMesh
+                let mc = multiColorPart
                 ZStack(alignment: .top) {
-                    MeshPreview(mesh: r, onTap: placingPegs ? { point, normal in
+                    MeshPreview(mesh: r, triangleColors: mc.map { p in p.materialIndex.map { p.palette[$0] } }, onTap: placingPegs ? { point, normal in
                         withAnimation(Theme.spring) { pegs.append(Peg(point: point, normal: normal)) }
                     } : nil)
                     HStack {
@@ -112,6 +130,12 @@ struct ImportModelView: View {
                         Text("Échelle")
                         Slider(value: $scale, in: min(0.5, scale)...max(2, scale), step: 0.01).tint(Theme.accent)
                         Text(scale.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit().frame(width: 56)
+                    }
+                    if originalColors != nil {
+                        Toggle("Imprimer en couleurs", isOn: $multicolor.animation(Theme.spring)).tint(Theme.accent)
+                        if multicolor {
+                            Stepper("Filaments : \(filaments)", value: $filaments, in: 2...8)
+                        }
                     }
                     if LiDAR.isAvailable {
                         openingSection
@@ -161,7 +185,7 @@ struct ImportModelView: View {
             load(res, secured: true)
         }
         .sheet(isPresented: $showExport) {
-            ExportPanel(mesh: finalMesh, name: "\(mode.title) \(fileName)")
+            ExportPanel(mesh: finalMesh, name: "\(mode.title) \(fileName)", multiColor: multiColorPart)
                 .presentationDetents([.medium, .large])
         }
         .alert("Corriger la plus grande longueur", isPresented: $showCorrection) {
@@ -255,7 +279,14 @@ struct ImportModelView: View {
             let url = try res.get()
             let access = secured && url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            original = try ModelImport.load(url)
+            if let painted = ModelImport.loadPainted(url) {
+                original = painted.mesh
+                originalColors = painted.triangleColors
+            } else {
+                original = try ModelImport.load(url)
+                originalColors = nil
+            }
+            multicolor = false
             fileName = url.deletingPathExtension().lastPathComponent
             saved = false
         } catch {

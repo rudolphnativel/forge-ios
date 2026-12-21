@@ -341,6 +341,29 @@ final class MultiColorTests: XCTestCase {
         XCTAssertNotEqual(q.indices[0], q.indices[1])
     }
 
+    func testWeldKeepsColorsAligned() {
+        let cube = extrude(.roundedRectangle(width: 10, height: 10, cornerRadius: 0), from: 0, to: 10)
+        var soup = Mesh()
+        var colors: [RGB] = []
+        for (i, t) in cube.triangles.enumerated() {
+            let b = soup.vertices.count
+            soup.vertices += [cube.vertices[t.a], cube.vertices[t.b], cube.vertices[t.c]]
+            soup.triangles.append(Triangle(b, b + 1, b + 2))
+            colors.append(cube.normal(of: t).z > 0.5 ? RGB(1, 0, 0) : RGB(0, 0, 1))
+            _ = i
+        }
+        // Un triangle dégénéré au milieu, qui doit disparaître sans décaler les couleurs.
+        soup.vertices.append(Vec3(0, 0, 0)); soup.vertices.append(Vec3(0, 0, 0)); soup.vertices.append(Vec3(1, 0, 0))
+        soup.triangles.insert(Triangle(soup.vertices.count - 3, soup.vertices.count - 2, soup.vertices.count - 1), at: 3)
+        colors.insert(RGB(0, 1, 0), at: 3)
+        let w = PaintedMesh(mesh: soup, triangleColors: colors).welded()
+        XCTAssertTrue(w.mesh.isWatertight)
+        XCTAssertFalse(w.triangleColors.contains(RGB(0, 1, 0)))
+        for (k, t) in w.mesh.triangles.enumerated() {
+            XCTAssertEqual(w.triangleColors[k] == RGB(1, 0, 0), w.mesh.normal(of: t).z > 0.5)
+        }
+    }
+
     func testColored3MFAndOBJ() throws {
         let cube = extrude(.roundedRectangle(width: 10, height: 10, cornerRadius: 0), from: 0, to: 10)
         let colors = cube.triangles.indices.map { $0 % 2 == 0 ? RGB(1, 0, 0) : RGB(0, 0, 1) }

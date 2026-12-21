@@ -45,6 +45,12 @@ public struct PaintedMesh: Sendable, Equatable {
         PaintedMesh(mesh: f(mesh), triangleColors: triangleColors)
     }
 
+    /// Fusionne les sommets en double en gardant chaque couleur sur son triangle.
+    public func welded(tolerance: Double = 1e-4) -> PaintedMesh {
+        let w = mesh.weldedKeepingTriangles(tolerance: tolerance)
+        return PaintedMesh(mesh: w.mesh, triangleColors: w.kept.map { triangleColors[$0] })
+    }
+
     /// Ramène les couleurs à `count` filaments.
     public func quantized(to count: Int) -> MultiColorPart {
         let q = ColorQuantizer.quantize(triangleColors, count: count)
