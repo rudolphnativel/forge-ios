@@ -58,6 +58,64 @@ public enum SubjectExtractor {
         return SubjectImage(width: w, height: h, mask: mask, colors: colors)
     }
 
+    /// Image carrée prête pour un réseau « image → 3D » (SF3D, TripoSR) :
+    /// sujet détouré, centré, occupant `fill` du cadre, sur fond gris moyen.
+    /// Rend `3 × side × side` valeurs entre 0 et 1, plan rouge puis vert puis bleu.
+    public static func networkInput(from image: CGImage, side: Int = 512, fill: Double = 0.85) throws -> [Float] {
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
+        try handler.perform([request])
+        guard let observation = request.results?.first, !observation.allInstances.isEmpty else {
+            throw SubjectExtractionError.noSubject
+        }
+        let maskBuffer = try observation.generateScaledMaskForImage(forInstances: observation.allInstances, from: handler)
+        let w = image.width, h = image.height
+        let rgba = try pixels(of: image, width: w, height: h)
+
+        CVPixelBufferLockBaseAddress(maskBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(maskBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(maskBuffer) else { throw SubjectExtractionError.unreadableImage }
+        let mw = CVPixelBufferGetWidth(maskBuffer), mh = CVPixelBufferGetHeight(maskBuffer)
+        let rowBytes = CVPixelBufferGetBytesPerRow(maskBuffer)
+        func alpha(_ x: Int, _ y: Int) -> Float {
+            let mx = min(max(x * mw / w, 0), mw - 1), my = min(max(y * mh / h, 0), mh - 1)
+            return base.load(fromByteOffset: my * rowBytes + mx * MemoryLayout<Float32>.size, as: Float32.self)
+        }
+
+        // Cadre du sujet.
+        var minX = w, minY = h, maxX = -1, maxY = -1
+        for y in stride(from: 0, to: h, by: 2) {
+            for x in stride(from: 0, to: w, by: 2) where alpha(x, y) > 0.5 {
+                minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y); maxY = max(maxY, y)
+            }
+        }
+        guard maxX > minX, maxY > minY else { throw SubjectExtractionError.noSubject }
+        let boxSide = Double(max(maxX - minX, maxY - minY) + 1)
+        let scale = boxSide / (Double(side) * fill)           // pixels photo par pixel réseau
+        let cx = Double(minX + maxX) / 2, cy = Double(minY + maxY) / 2
+
+        var out = [Float](repeating: 0.5, count: 3 * side * side)
+        let plane = side * side
+        for j in 0..<side {
+            for i in 0..<side {
+                let sx = cx + (Double(i) + 0.5 - Double(side) / 2) * scale
+                let sy = cy + (Double(j) + 0.5 - Double(side) / 2) * scale
+                let x = Int(sx), y = Int(sy)
+                guard x >= 0, y >= 0, x < w, y < h else { continue }
+                let a = min(max(alpha(x, y), 0), 1)
+                guard a > 0 else { continue }
+                let p = (y * w + x) * 4
+                // Couleurs prémultipliées par l'alpha de la photo : on les ramène.
+                let pa = max(Float(rgba[p + 3]) / 255, 1e-3)
+                for c in 0..<3 {
+                    let v = min(Float(rgba[p + c]) / 255 / pa, 1)
+                    out[c * plane + j * side + i] = v * a + 0.5 * (1 - a)
+                }
+            }
+        }
+        return out
+    }
+
     /// Pixels RVBA 8 bits de l'image redimensionnée.
     static func pixels(of image: CGImage, width: Int, height: Int) throws -> [UInt8] {
         var data = [UInt8](repeating: 0, count: width * height * 4)

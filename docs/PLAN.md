@@ -36,7 +36,8 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 
 ### Photo → 3D (ajouté le 2026-12-21)
 - Fait : détourage du sujet sur l'iPhone (Vision), volume extrapolé à partir de la silhouette (face cachée = reflet arrondi de la face visible), couleurs de la photo, socle, hauteur réglable.
-- À faire : modèle génératif embarqué (SF3D ou TripoSR via ONNX Runtime ou Core ML) pour une forme fidèle sous tous les angles — décision de Rudolph attendue (dépendance, licence, taille du téléchargement).
+- Fait : méthode « IA fidèle » avec SF3D embarqué (ONNX Runtime) : photo détourée et cadrée 512 × 512, triplan, surface fermée par tétraèdres marchants (GeometryKit), couleur par triangle, boutons Relever/Tourner, modèle de 1,7 Go téléchargé au premier usage ou importé depuis Fichiers, mention « Powered by Stability AI ».
+- À vérifier sur l'iPhone : temps de calcul, mémoire, sens de la pièce à la sortie du réseau, qualité des couleurs. Si l'encodeur est trop lent sur le processeur, essayer Core ML (TripoSR, licence MIT) ou le moteur Core ML d'ONNX Runtime.
 
 ### Impression multicolore (ajouté le 2026-12-21)
 - Fait : réduction des couleurs au nombre de filaments (k-moyennes), export 3MF couleurs (matières de base, lu par Bambu Studio 2.5, OrcaSlicer, PrusaSlicer) et OBJ + MTL en ZIP, part de surface par filament.

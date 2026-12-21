@@ -5,6 +5,7 @@ import PhotosUI
 import SwiftData
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// Photo → 3D : le sujet est détouré sur l'iPhone, son volume caché est extrapolé
 /// à partir de la silhouette, et les couleurs de la photo sont réduites au nombre de filaments.
@@ -20,6 +21,26 @@ struct PhotoFigurineView: View {
     @State private var error: String?
     @State private var showExport = false
     @State private var saved = false
+    @State private var method: Method = SF3DFiles.engineAvailable && SF3DFiles.isInstalled ? .ai : .silhouette
+    @State private var photoImage: CGImage?
+    @State private var aiRaw: PaintedMesh?
+    @State private var aiTask: Task<Void, Never>?
+    @State private var aiProgress = AIProgress()
+    @State private var turnsX = 0
+    @State private var turnsZ = 0
+    @State private var store = SF3DModelStore()
+    @State private var showImporter = false
+
+    enum Method: String, CaseIterable, Identifiable {
+        case silhouette = "Silhouette"
+        case ai = "IA fidèle"
+        var id: String { rawValue }
+    }
+
+    /// Avancement de l'IA, modifiable depuis une tâche de fond.
+    @MainActor @Observable final class AIProgress {
+        var value: Double?
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,7 +77,13 @@ struct PhotoFigurineView: View {
             }
         }
         .onChange(of: item) { Task { await loadPhoto() } }
-        .task(id: BuildKey(settings: settings, filaments: filaments, hasSubject: subject != nil)) { await rebuild() }
+        .task(id: BuildKey(settings: settings, filaments: filaments, hasSubject: subject != nil, method: method,
+                           aiCount: aiRaw?.mesh.triangles.count ?? 0, turnsX: turnsX, turnsZ: turnsZ)) { await rebuild() }
+        .onChange(of: method) { startAIIfPossible() }
+        .onChange(of: store.state) { startAIIfPossible() }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { store.importFiles(urls) }
+        }
         .sheet(isPresented: $showExport) {
             if let part {
                 ExportPanel(mesh: part.mesh, name: "Figurine", multiColor: part)
@@ -70,20 +97,33 @@ struct PhotoFigurineView: View {
         var settings: FigurineSettings
         var filaments: Int
         var hasSubject: Bool
+        var method: Method
+        var aiCount: Int
+        var turnsX: Int
+        var turnsZ: Int
     }
 
     private var placeholder: some View {
         VStack(spacing: 18) {
             Spacer()
-            if isWorking {
+            if let p = aiProgress.value {
+                ProgressView(value: p).tint(Theme.accent).padding(.horizontal, 40)
+                Text("L'IA reconstruit l'objet… \(Int(p * 100)) %").foregroundStyle(.secondary)
+                Text("Compte une à deux minutes. Garde l'app ouverte.").font(.footnote).foregroundStyle(.secondary)
+                Button("Annuler", role: .cancel) { aiTask?.cancel(); aiTask = nil; aiProgress.value = nil; method = .silhouette }
+                    .buttonStyle(.glass)
+            } else if isWorking {
                 ProgressView()
                 Text("Détourage et calcul du volume…").foregroundStyle(.secondary)
+            } else if subject != nil, method == .ai {
+                methodPicker.padding(.horizontal, 24)
+                aiModelCard.padding(.horizontal, 24)
             } else {
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.system(size: 54, weight: .light))
                     .foregroundStyle(Theme.accent)
                 Text("Une photo, une figurine").font(.title2.bold())
-                Text("Choisis la photo d'un objet ou d'un animal vu de profil, en entier, sur un fond simple. La face cachée est calculée à partir de la silhouette.")
+                Text("Choisis la photo d'un objet ou d'un animal vu de trois quarts, en entier, sur un fond simple. La face cachée est calculée pour toi.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 30)
@@ -95,6 +135,8 @@ struct PhotoFigurineView: View {
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Theme.accent)
+                methodPicker.padding(.horizontal, 24).padding(.top, 8)
+                if method == .ai, store.state != .ready { aiModelCard.padding(.horizontal, 24) }
             }
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
@@ -108,7 +150,16 @@ struct PhotoFigurineView: View {
     private var controls: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                methodPicker
+                if method == .ai, store.state != .ready { aiModelCard }
                 MillimeterSlider("Hauteur", value: $settings.height, in: 30...250, step: 5)
+                if method == .ai {
+                    HStack {
+                        Button("Relever", systemImage: "rotate.3d") { turnsX = (turnsX + 1) % 4 }
+                        Button("Tourner", systemImage: "arrow.clockwise") { turnsZ = (turnsZ + 1) % 4 }
+                    }
+                    .buttonStyle(.glass)
+                } else {
                 HStack {
                     Text("Volume").font(.subheadline)
                     Slider(value: $settings.roundness, in: 0.3...1.3, step: 0.05).tint(Theme.accent)
@@ -116,6 +167,7 @@ struct PhotoFigurineView: View {
                         .font(.subheadline).foregroundStyle(.secondary).frame(width: 70)
                 }
                 Toggle("Socle pour tenir debout", isOn: $settings.base).tint(Theme.accent)
+                }
                 Stepper("Filaments : \(filaments)", value: $filaments, in: 1...8)
                 if let part {
                     HStack(spacing: 8) {
@@ -127,14 +179,103 @@ struct PhotoFigurineView: View {
                         }
                     }
                 }
-                Label("Volume extrapolé à partir de la silhouette. Pour une copie fidèle sous tous les angles, scanne l'objet dans Copier.",
-                      systemImage: "info.circle")
-                    .font(.footnote).foregroundStyle(.secondary)
+                if method == .ai {
+                    Label("Face cachée imaginée par l'IA sur l'iPhone. Pour une copie exacte, scanne l'objet dans Copier.",
+                          systemImage: "info.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    attribution
+                } else {
+                    Label("Volume extrapolé à partir de la silhouette. Pour une copie fidèle sous tous les angles, scanne l'objet dans Copier.",
+                          systemImage: "info.circle")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .padding(20)
         }
         .frame(height: 300)
         .background(Theme.surface)
+    }
+
+    private var methodPicker: some View {
+        Picker("Méthode", selection: $method) {
+            ForEach(Method.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .disabled(!SF3DFiles.engineAvailable)
+    }
+
+    private var attribution: some View {
+        Text("Powered by Stability AI · modèle SF3D, licence Stability AI Community")
+            .font(.caption2).foregroundStyle(.secondary)
+    }
+
+    /// Téléchargement ou import du modèle d'IA (1,7 Go, une seule fois).
+    private var aiModelCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Modèle d'IA à installer", systemImage: "cpu").font(.headline)
+            switch store.state {
+            case .downloading(let p):
+                ProgressView(value: p).tint(Theme.accent)
+                HStack {
+                    Text("\(Int(p * 100)) % de 1,7 Go").font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Annuler") { store.cancel() }.font(.footnote)
+                }
+            default:
+                Text("Une seule fois : 1,7 Go, en Wi-Fi de préférence. Ensuite tout se fait sur l'iPhone, sans connexion.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if case .failed(let message) = store.state {
+                    Text(message).font(.footnote).foregroundStyle(Theme.warning)
+                }
+                HStack {
+                    Button("Télécharger", systemImage: "arrow.down.circle") { store.download() }
+                        .buttonStyle(.glassProminent).tint(Theme.accent)
+                    Button("Depuis Fichiers", systemImage: "folder") { showImporter = true }
+                        .buttonStyle(.glass)
+                }
+            }
+            attribution
+        }
+        .padding(14)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+
+    private func startAIIfPossible() {
+        guard method == .ai, store.state == .ready, aiRaw == nil, aiTask == nil, let cg = photoImage else { return }
+        error = nil
+        aiProgress.value = 0
+        let progressBox = aiProgress
+        aiTask = Task {
+            defer { aiTask = nil; progressBox.value = nil }
+            do {
+                let pixels = try await Task.detached(priority: .userInitiated) {
+                    try SubjectExtractor.networkInput(from: cg)
+                }.value
+                try Task.checkCancellation()
+                let painted = try await SF3DEngine.shared.reconstruct(pixels: pixels, settings: NeuralFieldSettings()) { p in
+                    Task { @MainActor in if progressBox.value != nil { progressBox.value = p } }
+                }
+                try Task.checkCancellation()
+                turnsX = 0
+                turnsZ = 0
+                aiRaw = painted
+            } catch is CancellationError {
+            } catch {
+                self.error = error.localizedDescription
+                method = .silhouette
+            }
+        }
+    }
+
+    /// Pièce de l'IA tournée comme demandé, à la hauteur voulue, posée sur le plateau.
+    nonisolated static func oriented(_ raw: PaintedMesh, turnsX: Int, turnsZ: Int, height: Double) -> PaintedMesh {
+        raw.mapped { mesh in
+            var m = mesh
+            for _ in 0..<turnsX { m = m.mapped { Vec3($0.x, -$0.z, $0.y) } }
+            for _ in 0..<turnsZ { m = m.mapped { Vec3(-$0.y, $0.x, $0.z) } }
+            let h = max(m.size.z, 1e-6)
+            return m.scaled(by: height / h).placedOnBed()
+        }
     }
 
     private func loadPhoto() async {
@@ -146,10 +287,15 @@ struct PhotoFigurineView: View {
             guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
                   let cg = Self.upright(image) else { throw SubjectExtractionError.unreadableImage }
             photo = image
+            photoImage = cg
+            aiTask?.cancel()
+            aiTask = nil
+            aiRaw = nil
             subject = try await Task.detached(priority: .userInitiated) {
                 try SubjectExtractor.extract(from: cg, resolution: 160)
             }.value
             saved = false
+            startAIIfPossible()
         } catch {
             subject = nil
             part = nil
@@ -160,6 +306,16 @@ struct PhotoFigurineView: View {
     private func rebuild() async {
         guard let subject else { return }
         let s = settings, n = filaments
+        if method == .ai {
+            guard let raw = aiRaw else { part = nil; return }
+            let tx = turnsX, tz = turnsZ
+            let result = await Task.detached(priority: .userInitiated) {
+                Self.oriented(raw, turnsX: tx, turnsZ: tz, height: s.height).quantized(to: n)
+            }.value
+            withAnimation(Theme.spring) { part = result }
+            saved = false
+            return
+        }
         do {
             let result = try await Task.detached(priority: .userInitiated) {
                 try ImageVolume.figurine(from: subject, settings: s).quantized(to: n)
@@ -174,7 +330,7 @@ struct PhotoFigurineView: View {
 
     private func save() {
         guard let part else { return }
-        context.insert(Project(name: "Figurine", mode: .photo, summary: "\(part.palette.count) couleurs, h \(Measure.mm(part.mesh.size.z, decimals: 0))", mesh: part.mesh))
+        context.insert(Project(name: "Figurine", mode: .photo, summary: "\(method == .ai ? "IA, " : "")\(part.palette.count) couleurs, h \(Measure.mm(part.mesh.size.z, decimals: 0))", mesh: part.mesh))
         saved = true
     }
 
