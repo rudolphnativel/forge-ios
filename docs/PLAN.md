@@ -23,7 +23,8 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 
 ### Phase 3 · Miroir — premier jet (scan ou import + symétrie + échelle + pions de fixation posés au doigt)
 - Fait : relevé du contour de l'emplacement vide, calage de la silhouette du cache retourné (ICP 2D), écart en mm et ajustement de taille.
-- À faire : scan du cache encore monté (zone, sans le démonter), plan de symétrie par 3 repères, soudure de la face visible et des fixations relevées.
+- Fait : fixations automatiques. Sur l'image de l'emplacement vide, Vision repère trous ronds, vis apparentes et trous rectangulaires (taille réelle par projection sur le plan LiDAR). Règles : trou ≤ 6,5 mm ou vis → fût de vis auto-taraudeuse ; trou rond 6,5–16 mm → clip rond ; trou rectangulaire → clip de la même forme ; le reste est ignoré. Les fixations sont posées au dos de la pièce calée, à valider une par une, face inversable. Pose manuelle au doigt (pion, vis, clip rond, clip rectangulaire).
+- À faire : scan du cache encore monté (zone, sans le démonter), plan de symétrie par 3 repères.
 
 ### Mode Réparer (ajouté le 2026-12-20)
 - Fait : scan du bord + consigne écrite → réglages par l'assistant embarqué.

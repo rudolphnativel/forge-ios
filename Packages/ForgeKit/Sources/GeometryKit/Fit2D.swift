@@ -16,6 +16,11 @@ public struct ContourFit: Sendable, Equatable {
         let c = cos(angle), s = sin(angle)
         return Vec2(c * p.x - s * p.y, s * p.x + c * p.y) * scale + translation
     }
+
+    /// Transformation inverse : du contour cible vers la source.
+    public func inverse(_ q: Vec2) -> Vec2 {
+        ((q - translation) / scale).rotated(by: -angle)
+    }
 }
 
 public enum Fit2D {
@@ -73,6 +78,20 @@ public enum Fit2D {
         return best
     }
 
+    /// Comme `fit`, en essayant aussi la silhouette retournée : selon le sens de la normale
+    /// trouvée pour la pièce, son contour peut apparaître en miroir de celui de l'emplacement.
+    public static func fitAllowingMirror(_ source: Contour, onto target: Contour, allowScale: Bool = true) -> (fit: ContourFit, mirrored: Bool)? {
+        let flipped = Contour(source.points.map { Vec2($0.x, -$0.y) })
+        let a = fit(source, onto: target, allowScale: allowScale)
+        let b = fit(flipped, onto: target, allowScale: allowScale)
+        switch (a, b) {
+        case let (a?, b?): return b.rmsError < a.rmsError * 0.8 ? (b, true) : (a, false)
+        case let (a?, nil): return (a, false)
+        case let (nil, b?): return (b, true)
+        default: return nil
+        }
+    }
+
     /// Meilleure similitude (moindres carrés, méthode d'Umeyama en 2D) pour des paires de points.
     static func solve(_ pairs: [(Vec2, Vec2)], allowScale: Bool) -> ContourFit {
         let n = Double(pairs.count)
@@ -101,6 +120,32 @@ public enum Fit2D {
             if d < bd { bd = d; best = q }
         }
         return best
+    }
+}
+
+/// Pose des fixations proposées sur l'emplacement au dos d'une pièce calée par `Fit2D`.
+public enum FixturePlacement {
+    public static func mesh(for proposals: [FixtureProposal], on part: Mesh, silhouettePlane plane: Plane,
+                            fit: ContourFit, mirrored: Bool, otherSide: Bool) -> Mesh {
+        guard !part.vertices.isEmpty else { return Mesh() }
+        let heights = part.vertices.map(plane.signedDistance)
+        let h = otherSide ? (heights.max() ?? 0) : (heights.min() ?? 0)
+        let outward = otherSide ? plane.normal : -plane.normal
+        var out = Mesh()
+        for p in proposals {
+            var q = fit.inverse(p.center)
+            var a = p.angle - fit.angle
+            if mirrored { q.y = -q.y; a = -a }
+            let point = plane.lift(q, height: h)
+            // Angle exprimé dans le repère de la fixation (axes propres à sa normale).
+            let dir = plane.u * cos(a) + plane.v * sin(a)
+            let frame = Plane(origin: point, normal: outward)
+            let local = atan2(dir.dot(frame.v), dir.dot(frame.u))
+            if let m = try? FixtureBuilder.placed(p.kind, at: point, outward: outward, angle: local) {
+                out.append(m)
+            }
+        }
+        return out
     }
 }
 

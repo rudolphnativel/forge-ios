@@ -5,7 +5,8 @@ import SwiftUI
 
 /// Relevé du contour de l'emplacement vide (mode Miroir) : on touche son bord, point par point.
 struct OpeningScanView: View {
-    let onDone: (HoleOutline) -> Void
+    /// Contour de l'emplacement et formes repérées dedans (trous, vis, fentes).
+    let onDone: (HoleOutline, [DetectedFeature]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var scanner = EdgeScanner()
     @State private var taps = 0
@@ -18,7 +19,7 @@ struct OpeningScanView: View {
                 HStack(alignment: .top) {
                     HintBanner(scanner.edgePoints.count < 6
                                ? "Touche le bord de l'emplacement vide, tout autour (\(scanner.edgePoints.count) points)"
-                               : "Tour terminé ? Valide le contour",
+                               : "Vise l'emplacement de face, puis valide : je cherche les trous et les vis",
                                systemImage: "scope")
                     Spacer()
                     Button("Fermer", systemImage: "xmark") { dismiss() }
@@ -36,7 +37,12 @@ struct OpeningScanView: View {
                             .disabled(scanner.edgePoints.isEmpty)
                         Button {
                             if let outline = scanner.holeOutline() {
-                                onDone(outline)
+                                #if targetEnvironment(simulator)
+                                let features: [DetectedFeature] = []
+                                #else
+                                let features = FixtureDetector.detect(in: scanner, plane: outline.plane, opening: outline.contour)
+                                #endif
+                                onDone(outline, features)
                                 dismiss()
                             }
                         } label: {

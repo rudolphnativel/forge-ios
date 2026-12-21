@@ -38,27 +38,66 @@ struct ImportModelView: View {
     @State private var showExport = false
     @State private var error: String?
     @State private var saved = false
-    @State private var pegs: [Peg] = []
-    @State private var placingPegs = false
-    @State private var pegDiameter = 5.0
-    @State private var pegLength = 8.0
+    // Fixations posées au doigt.
+    @State private var manualFixtures: [PlacedFixture] = []
+    @State private var placing = false
+    @State private var manualKind: ManualKind = .peg
+    @State private var size = 5.0
+    @State private var size2 = 8.0
+    // Calage sur l'emplacement vide et fixations proposées.
     @State private var showOpeningScan = false
+    @State private var opening: HoleOutline?
+    @State private var proposals: [FixtureProposal] = []
+    @State private var accepted: Set<UUID> = []
     @State private var openingFit: ContourFit?
+    @State private var fitMirrored = false
+    @State private var silhouettePlane: Plane?
+    @State private var otherSide = false
+    @State private var panelThickness = 1.0
     @State private var isFitting = false
     @State private var showCorrection = false
     @State private var measuredLength: Double?
 
-    /// Pion de fixation posé sur la surface (repère de la pièce finale, mm).
-    struct Peg: Equatable {
+    /// Fixation posée au doigt sur la surface (repère de la pièce finale, mm).
+    struct PlacedFixture: Equatable {
+        var kind: FixtureKind
         var point: Vec3
         var normal: Vec3
     }
 
-    /// Pièce finale : modèle transformé + pions (légèrement enfoncés pour se souder à la surface).
+    enum ManualKind: String, CaseIterable, Identifiable {
+        case peg = "Pion", screw = "Vis", roundClip = "Clip rond", rectClip = "Clip rect."
+        var id: String { rawValue }
+    }
+
+    private func manualFixtureKind() -> FixtureKind {
+        switch manualKind {
+        case .peg: .peg(diameter: size, length: size2)
+        case .screw: .screwBoss(screwDiameter: size, length: size2)
+        case .roundClip: .roundClip(holeDiameter: size, panelThickness: panelThickness)
+        case .rectClip: .rectClip(width: size2, height: size, panelThickness: panelThickness)
+        }
+    }
+
+    /// Pièce finale : modèle transformé + fixations (légèrement enfoncées pour se souder à la surface).
     private var finalMesh: Mesh {
         var m = result
-        for p in pegs {
-            m.append(cylinder(base: p.point - p.normal * 0.6, axis: p.normal, diameter: pegDiameter, length: pegLength + 0.6))
+        for f in manualFixtures {
+            if let fx = try? FixtureBuilder.placed(f.kind, at: f.point, outward: f.normal) { m.append(fx) }
+        }
+        if let fit = openingFit, let plane = silhouettePlane {
+            let chosen = proposals.filter { accepted.contains($0.id) }.map { p -> FixtureProposal in
+                var q = p
+                // L'épaisseur de tôle réglée s'applique aux clips proposés.
+                switch q.kind {
+                case .roundClip(let d, _): q.kind = .roundClip(holeDiameter: d, panelThickness: panelThickness)
+                case .rectClip(let w, let h, _): q.kind = .rectClip(width: w, height: h, panelThickness: panelThickness)
+                default: break
+                }
+                return q
+            }
+            m.append(FixturePlacement.mesh(for: chosen, on: result, silhouettePlane: plane, fit: fit,
+                                           mirrored: fitMirrored, otherSide: otherSide))
         }
         return m
     }
@@ -109,8 +148,10 @@ struct ImportModelView: View {
                 let r = finalMesh
                 let mc = multiColorPart
                 ZStack(alignment: .top) {
-                    MeshPreview(mesh: r, triangleColors: mc.map { p in p.materialIndex.map { p.palette[$0] } }, onTap: placingPegs ? { point, normal in
-                        withAnimation(Theme.spring) { pegs.append(Peg(point: point, normal: normal)) }
+                    MeshPreview(mesh: r, triangleColors: mc.map { p in p.materialIndex.map { p.palette[$0] } }, onTap: placing ? { point, normal in
+                        withAnimation(Theme.spring) {
+                            manualFixtures.append(PlacedFixture(kind: manualFixtureKind(), point: point, normal: normal))
+                        }
                     } : nil)
                     HStack {
                         MeasureBadge("L", value: r.size.x)
@@ -140,15 +181,30 @@ struct ImportModelView: View {
                     if LiDAR.isAvailable {
                         openingSection
                     }
-                    Toggle("Ajouter des pions de fixation", isOn: $placingPegs.animation(Theme.spring))
+                    Toggle("Poser des fixations au doigt", isOn: $placing.animation(Theme.spring))
                         .tint(Theme.accent)
-                    if placingPegs {
-                        Text("Touche la face où le pion doit sortir. \(pegs.count) pion\(pegs.count > 1 ? "s" : "").")
+                    if placing {
+                        Picker("Type", selection: $manualKind) {
+                            ForEach(ManualKind.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        switch manualKind {
+                        case .peg:
+                            MillimeterSlider("Diamètre", value: $size, in: 2...15, step: 0.5)
+                            MillimeterSlider("Longueur", value: $size2, in: 2...30, step: 0.5)
+                        case .screw:
+                            MillimeterSlider("Diamètre de vis", value: $size, in: 2...6, step: 0.5)
+                            MillimeterSlider("Longueur du fût", value: $size2, in: 4...25, step: 0.5)
+                        case .roundClip:
+                            MillimeterSlider("Diamètre du trou", value: $size, in: 5...16, step: 0.5)
+                        case .rectClip:
+                            MillimeterSlider("Largeur du trou", value: $size, in: 3...20, step: 0.5)
+                            MillimeterSlider("Longueur du trou", value: $size2, in: 5...40, step: 0.5)
+                        }
+                        Text("Touche la face d'où la fixation doit sortir. \(manualFixtures.count) posée\(manualFixtures.count > 1 ? "s" : "").")
                             .font(.footnote).foregroundStyle(.secondary)
-                        MillimeterSlider("Diamètre du pion", value: $pegDiameter, in: 2...15, step: 0.5)
-                        MillimeterSlider("Longueur du pion", value: $pegLength, in: 2...30, step: 0.5)
-                        if !pegs.isEmpty {
-                            Button("Retirer le dernier pion", systemImage: "arrow.uturn.backward") { _ = pegs.popLast() }
+                        if !manualFixtures.isEmpty {
+                            Button("Retirer la dernière", systemImage: "arrow.uturn.backward") { _ = manualFixtures.popLast() }
                                 .buttonStyle(.glass)
                         }
                     }
@@ -197,10 +253,15 @@ struct ImportModelView: View {
             Text("Mesurée sur le scan : \(Measure.mm(longestSide)). Entre la cote relevée au pied à coulisse : toute la pièce est mise à l'échelle.")
         }
         .fullScreenCover(isPresented: $showOpeningScan) {
-            OpeningScanView { outline in fitOnOpening(outline) }
+            OpeningScanView { outline, features in
+                opening = outline
+                proposals = features.compactMap { FixtureRules.propose(for: $0, panelThickness: panelThickness) }
+                accepted = Set(proposals.map(\.id))
+                fitOnOpening(outline)
+            }
         }
-        .onChange(of: scale) { pegs.removeAll() }
-        .onChange(of: axis) { pegs.removeAll() }
+        .onChange(of: scale) { manualFixtures.removeAll(); if let o = opening { fitOnOpening(o) } }
+        .onChange(of: axis) { manualFixtures.removeAll(); if let o = opening { fitOnOpening(o) } }
         .task {
             if let url = preloaded, original == nil { load(.success(url), secured: false) }
         }
@@ -222,11 +283,11 @@ struct ImportModelView: View {
                     .foregroundStyle(fit.rmsError < 1.5 ? Theme.success : Theme.warning)
                 Text("Écart moyen \(Measure.mm(fit.rmsError)), au pire \(Measure.mm(fit.maxError)). L'emplacement est \(sizeDifference(fit.scale)).")
                     .font(.footnote).foregroundStyle(.secondary)
+                fixtureProposals
                 HStack {
                     if abs(fit.scale - 1) > 0.005 {
                         Button("Ajuster la taille", systemImage: "arrow.up.left.and.arrow.down.right") {
                             withAnimation(Theme.spring) { scale *= fit.scale }
-                            openingFit = nil
                         }
                         .buttonStyle(.glassProminent)
                         .tint(Theme.accent)
@@ -241,6 +302,36 @@ struct ImportModelView: View {
         }
     }
 
+    /// Fixations proposées d'après les trous et vis repérés sur l'emplacement.
+    @ViewBuilder private var fixtureProposals: some View {
+        if proposals.isEmpty {
+            Text("Aucun trou ni vis repéré sur l'emplacement : tu peux poser des fixations au doigt.")
+                .font(.footnote).foregroundStyle(.secondary)
+        } else {
+            Text("Fixations proposées").font(.subheadline.bold())
+            ForEach(proposals) { p in
+                Toggle(isOn: Binding(
+                    get: { accepted.contains(p.id) },
+                    set: { on in if on { accepted.insert(p.id) } else { accepted.remove(p.id) } }
+                )) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(p.kind.title) · \(p.kind.detail)").font(.subheadline)
+                            Text(p.reason).font(.caption).foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: p.kind.systemImage).foregroundStyle(Theme.accent)
+                    }
+                }
+                .tint(Theme.accent)
+            }
+            if proposals.contains(where: { if case .screwBoss = $0.kind { false } else { true } }) {
+                MillimeterSlider("Épaisseur de la tôle", value: $panelThickness, in: 0.5...4, step: 0.1)
+            }
+            Toggle("Fixations sur l'autre face", isOn: $otherSide.animation(Theme.spring)).tint(Theme.accent)
+        }
+    }
+
     private func sizeDifference(_ s: Double) -> String {
         let pct = abs(s - 1) * 100
         if pct < 0.5 { return "à la même taille" }
@@ -251,12 +342,15 @@ struct ImportModelView: View {
         let mesh = result
         isFitting = true
         Task {
-            let fit = await Task.detached(priority: .userInitiated) { () -> ContourFit? in
-                guard let s = Fit2D.silhouette(of: mesh) else { return nil }
-                return Fit2D.fit(s.outline, onto: outline.contour, allowScale: true)
+            let found = await Task.detached(priority: .userInitiated) { () -> (ContourFit, Bool, Plane)? in
+                guard let s = Fit2D.silhouette(of: mesh),
+                      let r = Fit2D.fitAllowingMirror(s.outline, onto: outline.contour, allowScale: true) else { return nil }
+                return (r.fit, r.mirrored, s.plane)
             }.value
             withAnimation(Theme.spring) {
-                openingFit = fit
+                openingFit = found?.0
+                fitMirrored = found?.1 ?? false
+                silhouettePlane = found?.2
                 isFitting = false
             }
         }

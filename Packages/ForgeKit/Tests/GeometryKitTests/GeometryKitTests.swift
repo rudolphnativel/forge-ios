@@ -253,6 +253,35 @@ final class FitTests: XCTestCase {
         XCTAssertGreaterThan(fit.maxError, 0.4)
     }
 
+    func testFitDetectsMirroredSilhouette() throws {
+        let shape = Contour((0..<60).map { i -> Vec2 in
+            let a = Double(i) / 60 * 2 * .pi
+            let r = 20 + 6 * cos(a) + 3 * sin(2 * a)
+            return Vec2(r * cos(a), 0.6 * r * sin(a))
+        })
+        let target = Contour(shape.points.reversed().map { Vec2($0.x, -$0.y).rotated(by: 0.3) + Vec2(5, 2) })
+        let r = try XCTUnwrap(Fit2D.fitAllowingMirror(shape, onto: target))
+        XCTAssertTrue(r.mirrored)
+        XCTAssertLessThan(r.fit.rmsError, 0.3)
+        let p = Vec2(3, 4)
+        XCTAssertEqual(r.fit.inverse(r.fit.apply(p)).distance(to: p), 0, accuracy: 1e-9)
+    }
+
+    func testFixturesPlacedOnBackOfPlate() throws {
+        let plate = try ParametricParts.plate(width: 60, length: 30, thickness: 3)
+        let s = try XCTUnwrap(Fit2D.silhouette(of: plate))
+        let fit = ContourFit(angle: 0, scale: 1, translation: .zero, rmsError: 0, maxError: 0)
+        let proposals = [FixtureProposal(kind: .peg(diameter: 4, length: 6), center: Vec2(10, 0), reason: "test")]
+        let below = FixturePlacement.mesh(for: proposals, on: plate, silhouettePlane: s.plane, fit: fit, mirrored: false, otherSide: false)
+        let above = FixturePlacement.mesh(for: proposals, on: plate, silhouettePlane: s.plane, fit: fit, mirrored: false, otherSide: true)
+        XCTAssertTrue(below.isWatertight)
+        // Un côté sort sous la plaque (z < 0), l'autre au-dessus (z > 3).
+        let zs = [below.bounds!.min.z, above.bounds!.min.z].sorted()
+        let tops = [below.bounds!.max.z, above.bounds!.max.z].sorted()
+        XCTAssertEqual(zs[0], -6, accuracy: 0.01)
+        XCTAssertEqual(tops[1], 9, accuracy: 0.01)
+    }
+
     func testSilhouetteOfPlate() throws {
         let plate = try ParametricParts.plate(width: 50, length: 30, thickness: 3)
         let s = try XCTUnwrap(Fit2D.silhouette(of: plate))
@@ -376,6 +405,49 @@ final class MultiColorTests: XCTestCase {
         XCTAssertTrue(text.contains("displaycolor=\"#FF0000\""))
         let zip = MeshExporter.coloredOBJArchive(part, name: "Cube")
         XCTAssertTrue(String(decoding: zip, as: UTF8.self).contains("usemtl filament2"))
+    }
+}
+
+final class FixtureTests: XCTestCase {
+    func testRules() {
+        func kind(_ shape: DetectedFeature.Shape) -> FixtureKind? {
+            FixtureRules.propose(for: DetectedFeature(shape: shape, center: .zero), panelThickness: 1)?.kind
+        }
+        XCTAssertNil(kind(.circle(diameter: 1)))
+        XCTAssertEqual(kind(.circle(diameter: 4.2)), .screwBoss(screwDiameter: 4, length: 8))
+        XCTAssertEqual(kind(.circle(diameter: 9)), .roundClip(holeDiameter: 9, panelThickness: 1))
+        XCTAssertNil(kind(.circle(diameter: 30)))
+        XCTAssertEqual(kind(.rectangle(width: 6, height: 14)), .rectClip(width: 14, height: 6, panelThickness: 1))
+        XCTAssertNil(kind(.rectangle(width: 1, height: 14)))
+    }
+
+    func testEveryFixtureIsWatertight() throws {
+        let kinds: [FixtureKind] = [
+            .peg(diameter: 5, length: 8),
+            .screwBoss(screwDiameter: 4, length: 8),
+            .roundClip(holeDiameter: 9, panelThickness: 1),
+            .roundClip(holeDiameter: 12, panelThickness: 1.5),
+            .rectClip(width: 14, height: 6, panelThickness: 1),
+        ]
+        for k in kinds {
+            let m = try FixtureBuilder.localMesh(k)
+            XCTAssertTrue(m.isWatertight, "\(k)")
+            XCTAssertGreaterThan(m.signedVolume, 0, "\(k)")
+            XCTAssertEqual(m.bounds!.min.z, -FixtureBuilder.embed, accuracy: 1e-6, "\(k)")
+        }
+    }
+
+    func testPlacedFixturePointsOutward() throws {
+        let m = try FixtureBuilder.placed(.peg(diameter: 4, length: 10), at: Vec3(5, 5, 0), outward: Vec3(0, 0, -1))
+        XCTAssertEqual(m.bounds!.min.z, -10, accuracy: 1e-6)
+        XCTAssertGreaterThan(m.signedVolume, 0)
+    }
+
+    func testContourContains() {
+        let c = Contour.roundedRectangle(width: 20, height: 10, cornerRadius: 1)
+        XCTAssertTrue(c.contains(Vec2(0, 0)))
+        XCTAssertTrue(c.contains(Vec2(9, 4)))
+        XCTAssertFalse(c.contains(Vec2(11, 0)))
     }
 }
 
