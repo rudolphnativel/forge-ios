@@ -11,3 +11,5 @@
 | 2026-12-20 | Créer v1 : Foundation Models → fiche technique → pièces paramétriques (bouchons, entretoise, rondelle, cale) ; repli par règles si Apple Intelligence est absent | Gratuit, hors ligne ; Claude + CadQuery en phase 4 pour les pièces libres |
 | 2026-12-20 | Aperçu 3D en SceneKit | Rotation et zoom au doigt sans code ; RealityKit reste pour l'AR |
 | 2026-12-20 | Miroir/Copier v1 par import de fichier (USDZ, OBJ, STL, PLY) | Le scan complet toutes faces (Object Capture) arrive en phase 1 |
+| 2026-12-21 | Photo → 3D v1 sans réseau de neurones : silhouette (Vision) + volume « gonflé » symétrique | Marche hors ligne sur tous les iPhone, sans dépendance ni licence ; SF3D/TripoSR embarqués restent une option à valider |
+| 2026-12-21 | Multicolore : 3MF standard avec `basematerials` + OBJ/MTL | Formats lus par Bambu Studio 2.5 (import couleur 3MF), OrcaSlicer et PrusaSlicer |

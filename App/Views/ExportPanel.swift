@@ -7,22 +7,60 @@ import SwiftUI
 struct ExportPanel: View {
     let mesh: Mesh
     let name: String
+    /// Version multicolore de la pièce (un filament par couleur), si elle existe.
+    var multiColor: MultiColorPart? = nil
 
-    @State private var format: ExportFormat = .threeMF
+    enum Choice: Hashable, Identifiable {
+        case plain(ExportFormat)
+        case colored3MF
+        case coloredOBJ
+
+        var id: String { label }
+        var label: String {
+            switch self {
+            case .plain(let f): f.displayName
+            case .colored3MF: "3MF couleurs"
+            case .coloredOBJ: "OBJ couleurs"
+            }
+        }
+    }
+
+    @State private var choice: Choice = .plain(.threeMF)
     @State private var fileURL: URL?
     @State private var error: String?
+
+    private var choices: [Choice] {
+        (multiColor != nil ? [.colored3MF, .coloredOBJ] : []) + ExportFormat.allCases.map { .plain($0) }
+    }
 
     var body: some View {
         let report = PrintReport(mesh)
         NavigationStack {
             Form {
                 Section {
-                    Picker("Format", selection: $format) {
-                        ForEach(ExportFormat.allCases) { Text($0.displayName).tag($0) }
+                    Picker("Format", selection: $choice) {
+                        ForEach(choices) { Text($0.label).tag($0) }
                     }
                     .pickerStyle(.segmented)
                 } footer: {
-                    Text("3MF garde l'unité (mm) : idéal pour Bambu Studio, PrusaSlicer, Cura. STL marche partout.")
+                    Text(footer)
+                }
+
+                if let part = multiColor, choice == .colored3MF || choice == .coloredOBJ {
+                    Section("Filaments") {
+                        let shares = part.surfaceShare
+                        ForEach(part.palette.indices, id: \.self) { i in
+                            HStack {
+                                Circle().fill(Color(red: part.palette[i].r, green: part.palette[i].g, blue: part.palette[i].b))
+                                    .frame(width: 22, height: 22)
+                                    .overlay(Circle().stroke(.black.opacity(0.1)))
+                                Text("Filament \(i + 1)")
+                                Spacer()
+                                Text(shares[i].formatted(.percent.precision(.fractionLength(0))))
+                                    .foregroundStyle(.secondary).monospacedDigit()
+                            }
+                        }
+                    }
                 }
 
                 Section("Contrôle") {
@@ -55,15 +93,38 @@ struct ExportPanel: View {
             .navigationTitle("Exporter")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .task(id: format) { write() }
+        .onAppear { if multiColor != nil { choice = .colored3MF } }
+        .task(id: choice) { write() }
+    }
+
+    private var footer: String {
+        switch choice {
+        case .colored3MF: "Une couleur par filament. Bambu Studio, OrcaSlicer et PrusaSlicer proposent d'associer chaque couleur à un filament de l'AMS ou du MMU."
+        case .coloredOBJ: "Archive ZIP (OBJ + MTL) : à décompresser puis glisser dans Bambu Studio, qui associe les couleurs aux filaments."
+        default: "3MF garde l'unité (mm) : idéal pour Bambu Studio, PrusaSlicer, Cura. STL marche partout."
+        }
     }
 
     private func write() {
         let safe = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
-        let url = FileManager.default.temporaryDirectory.appending(path: "\(safe.isEmpty ? "Forge" : safe).\(format.fileExtension)")
+        let base = safe.isEmpty ? "Forge" : safe
+        let data: Data
+        let ext: String
+        switch choice {
+        case .plain(let f):
+            data = MeshExporter.data(for: mesh, format: f, name: base); ext = f.fileExtension
+        case .colored3MF:
+            guard let part = multiColor else { return }
+            data = MeshExporter.threeMF(part, name: base); ext = "3mf"
+        case .coloredOBJ:
+            guard let part = multiColor else { return }
+            data = MeshExporter.coloredOBJArchive(part, name: base); ext = "zip"
+        }
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(base).\(ext)")
         do {
-            try MeshExporter.data(for: mesh, format: format, name: safe).write(to: url, options: .atomic)
+            try data.write(to: url, options: .atomic)
             fileURL = url
+            error = nil
         } catch {
             self.error = "Écriture du fichier impossible : \(error.localizedDescription)"
         }

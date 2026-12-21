@@ -33,4 +33,12 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 - Fait : description → fiche technique (Foundation Models ou règles) → pièce paramétrique.
 - À faire : service CAO (build123d) + Claude pour les pièces libres, STEP.
 
+### Photo → 3D (ajouté le 2026-12-21)
+- Fait : détourage du sujet sur l'iPhone (Vision), volume extrapolé à partir de la silhouette (face cachée = reflet arrondi de la face visible), couleurs de la photo, socle, hauteur réglable.
+- À faire : modèle génératif embarqué (SF3D ou TripoSR via ONNX Runtime ou Core ML) pour une forme fidèle sous tous les angles — décision de Rudolph attendue (dépendance, licence, taille du téléchargement).
+
+### Impression multicolore (ajouté le 2026-12-21)
+- Fait : réduction des couleurs au nombre de filaments (k-moyennes), export 3MF couleurs (matières de base, lu par Bambu Studio 2.5, OrcaSlicer, PrusaSlicer) et OBJ + MTL en ZIP, part de surface par filament.
+- À faire : couleurs des scans texturés (Object Capture), pinceau pour repeindre une zone.
+
 ### Phases 5 et 6 · Vente, lancement — après validation, compte Apple payant.

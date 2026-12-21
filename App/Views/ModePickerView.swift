@@ -42,6 +42,8 @@ struct ModePickerView: View {
             path.append(Route.importModel(mode))
         case .create:
             path.append(Route.create)
+        case .photo:
+            path.append(Route.photo)
         }
     }
 }

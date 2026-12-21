@@ -112,6 +112,7 @@ enum Route: Hashable {
     case manualPlug
     case atelier(AtelierSource)
     case create
+    case photo
     case importModel(WorkMode)
     case capture(WorkMode)
     case capturedModel(WorkMode, URL)
@@ -125,6 +126,7 @@ enum Route: Hashable {
         case .manualPlug: ManualPlugView(path: path)
         case .atelier(let source): AtelierView(source: source, path: path)
         case .create: CreateView(path: path)
+        case .photo: PhotoFigurineView()
         case .importModel(let mode): ImportModelView(mode: mode, path: path)
         case .capture(let mode): CaptureView(mode: mode, path: path)
         case .capturedModel(let mode, let url): ImportModelView(mode: mode, path: path, preloaded: url)

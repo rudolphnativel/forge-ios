@@ -261,6 +261,101 @@ final class FitTests: XCTestCase {
     }
 }
 
+final class FigurineTests: XCTestCase {
+    /// Silhouette de dinosaure grossière : corps ovale, cou, tête, queue et deux pattes fines.
+    func dinosaur(width: Int = 120, height: Int = 80) -> SubjectImage {
+        var mask = [Bool](repeating: false, count: width * height)
+        var colors = [RGB](repeating: RGB(1, 1, 1), count: width * height)
+        func ellipse(_ cx: Double, _ cy: Double, _ rx: Double, _ ry: Double, _ col: RGB) {
+            for y in 0..<height {
+                for x in 0..<width {
+                    let dx = (Double(x) - cx) / rx, dy = (Double(y) - cy) / ry
+                    if dx * dx + dy * dy <= 1 { mask[y * width + x] = true; colors[y * width + x] = col }
+                }
+            }
+        }
+        let green = RGB(0.2, 0.6, 0.2), dark = RGB(0.1, 0.3, 0.1)
+        ellipse(55, 40, 25, 14, green)      // corps
+        ellipse(80, 25, 6, 14, green)       // cou
+        ellipse(88, 13, 9, 6, dark)         // tête
+        ellipse(25, 45, 22, 4, green)       // queue
+        ellipse(45, 60, 3, 12, dark)        // patte arrière
+        ellipse(65, 60, 3, 12, dark)        // patte avant
+        mask[0] = true                      // miette à ignorer
+        return SubjectImage(width: width, height: height, mask: mask, colors: colors)
+    }
+
+    func testDinosaurFigurineIsPrintableAndSized() throws {
+        var s = FigurineSettings()
+        s.height = 80; s.base = false
+        let fig = try ImageVolume.figurine(from: dinosaur(), settings: s)
+        XCTAssertTrue(fig.mesh.isWatertight)
+        XCTAssertGreaterThan(fig.mesh.signedVolume, 0)
+        XCTAssertEqual(fig.mesh.size.z, 80, accuracy: 2)
+        XCTAssertEqual(fig.triangleColors.count, fig.mesh.triangles.count)
+        // Le corps est épais, mais moins large que long.
+        XCTAssertGreaterThan(fig.mesh.size.y, 10)
+        XCTAssertLessThan(fig.mesh.size.y, fig.mesh.size.x)
+    }
+
+    func testFigurineWithBaseStandsOnBed() throws {
+        let fig = try ImageVolume.figurine(from: dinosaur(), settings: FigurineSettings())
+        XCTAssertEqual(fig.mesh.bounds!.min.z, 0, accuracy: 1e-9)
+        XCTAssertEqual(fig.triangleColors.count, fig.mesh.triangles.count)
+    }
+
+    func testEmptyPhotoIsRejected() {
+        let img = SubjectImage(width: 10, height: 10, mask: Array(repeating: false, count: 100), colors: [])
+        XCTAssertThrowsError(try ImageVolume.figurine(from: img, settings: FigurineSettings()))
+    }
+
+    func testPinchIsRemoved() {
+        // Deux carrés reliés par un seul coin.
+        var mask = [Bool](repeating: false, count: 36)
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1), (2, 2), (3, 2), (2, 3), (3, 3), (1, 2), (2, 1)] { mask[y * 6 + x] = true }
+        let fixed = ImageVolume.withoutPinches(SubjectImage(width: 6, height: 6, mask: mask, colors: []))
+        XCTAssertGreaterThan(fixed.mask.filter { $0 }.count, mask.filter { $0 }.count)
+    }
+
+    func testDistanceTransform() {
+        let img = SubjectImage(width: 9, height: 9, mask: Array(repeating: true, count: 81), colors: [])
+        let d = ImageVolume.distanceToEdge(img)
+        XCTAssertEqual(d[4 * 9 + 4], 5, accuracy: 1e-9) // centre : 5 pixels du cadre
+        XCTAssertEqual(d[0], 1, accuracy: 1e-9)
+    }
+}
+
+final class MultiColorTests: XCTestCase {
+    func testQuantizeToFilaments() {
+        let colors = (0..<300).map { i -> RGB in
+            switch i % 3 {
+            case 0: RGB(0.9 + Double(i % 7) * 0.01, 0.1, 0.1)
+            case 1: RGB(0.1, 0.8, 0.15)
+            default: RGB(0.05, 0.05, 0.05 + Double(i % 5) * 0.01)
+            }
+        }
+        let q = ColorQuantizer.quantize(colors, count: 3)
+        XCTAssertEqual(q.palette.count, 3)
+        XCTAssertEqual(Set(q.indices).count, 3)
+        XCTAssertEqual(q.indices[0], q.indices[3])
+        XCTAssertNotEqual(q.indices[0], q.indices[1])
+    }
+
+    func testColored3MFAndOBJ() throws {
+        let cube = extrude(.roundedRectangle(width: 10, height: 10, cornerRadius: 0), from: 0, to: 10)
+        let colors = cube.triangles.indices.map { $0 % 2 == 0 ? RGB(1, 0, 0) : RGB(0, 0, 1) }
+        let part = PaintedMesh(mesh: cube, triangleColors: colors).quantized(to: 4)
+        XCTAssertEqual(part.palette.count, 2)
+        XCTAssertEqual(part.surfaceShare.reduce(0, +), 1, accuracy: 1e-9)
+        let threeMF = MeshExporter.threeMF(part, name: "Cube")
+        let text = String(decoding: threeMF, as: UTF8.self)
+        XCTAssertTrue(text.contains("<basematerials id=\"1\">"))
+        XCTAssertTrue(text.contains("displaycolor=\"#FF0000\""))
+        let zip = MeshExporter.coloredOBJArchive(part, name: "Cube")
+        XCTAssertTrue(String(decoding: zip, as: UTF8.self).contains("usemtl filament2"))
+    }
+}
+
 final class ExportTests: XCTestCase {
     func testBinarySTLRoundTrip() throws {
         let plug = try ParametricParts.roundPlug(holeDiameter: 20, settings: PlugSettings())

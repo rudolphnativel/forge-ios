@@ -9,6 +9,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
     case mirror    // Miroir : jumeau symétrique d'une pièce
     case copy      // Copier : pièce à l'identique
     case create    // Créer : pièce décrite en français
+    case photo     // Photo → 3D : figurine extrapolée d'une photo, en couleurs
 
     var id: String { rawValue }
 
@@ -19,6 +20,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .mirror: "Miroir"
         case .copy: "Copier"
         case .create: "Créer"
+        case .photo: "Photo → 3D"
         }
     }
 
@@ -29,6 +31,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .mirror: "Le cache gauche devient le cache droit"
         case .copy: "Refais une pièce à l'identique à partir d'un scan"
         case .create: "Décris la pièce, elle est fabriquée aux bonnes cotes"
+        case .photo: "Une photo devient une figurine en volume, aux couleurs de la photo"
         }
     }
 
@@ -39,6 +42,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .mirror: "arrow.left.and.right.righttriangle.left.righttriangle.right"
         case .copy: "square.on.square"
         case .create: "text.bubble"
+        case .photo: "photo.on.rectangle.angled"
         }
     }
 }

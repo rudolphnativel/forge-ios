@@ -9,6 +9,8 @@ struct MeshPreview: UIViewRepresentable {
     var mesh: Mesh
     var tint: UIColor = UIColor(red: 0.79, green: 0.79, blue: 0.80, alpha: 1)
     var autoRotate = false
+    /// Couleur de chaque triangle (impression multicolore) ; nil = gris céramique.
+    var triangleColors: [RGB]? = nil
     /// Toucher sur la pièce : point et normale de la surface, dans le repère du maillage (mm).
     var onTap: ((Vec3, Vec3) -> Void)?
 
@@ -91,7 +93,7 @@ struct MeshPreview: UIViewRepresentable {
         guard !mesh.isEmpty, let b = mesh.bounds else { return }
 
         let center = (b.min + b.max) / 2
-        let node = SCNNode(geometry: Self.geometry(for: mesh.translated(by: -center), color: tint))
+        let node = SCNNode(geometry: Self.geometry(for: mesh.translated(by: -center), color: tint, triangleColors: triangleColors))
         node.name = "part"
         node.eulerAngles = SCNVector3(-0.55, 0.45, 0)
         if autoRotate {
@@ -108,12 +110,17 @@ struct MeshPreview: UIViewRepresentable {
     }
 
     /// Géométrie SceneKit à facettes (normales par triangle, arêtes nettes).
-    static func geometry(for mesh: Mesh, color: UIColor) -> SCNGeometry {
+    static func geometry(for mesh: Mesh, color: UIColor, triangleColors: [RGB]? = nil) -> SCNGeometry {
         var positions: [SCNVector3] = []
         var normals: [SCNVector3] = []
+        var colorFloats: [Float] = []
+        let painted = triangleColors?.count == mesh.triangles.count ? triangleColors : nil
         positions.reserveCapacity(mesh.triangles.count * 3)
         normals.reserveCapacity(mesh.triangles.count * 3)
-        for t in mesh.triangles {
+        for (k, t) in mesh.triangles.enumerated() {
+            if let c = painted?[k] {
+                for _ in 0..<3 { colorFloats += [Float(c.r), Float(c.g), Float(c.b)] }
+            }
             let n = mesh.normal(of: t)
             let sn = SCNVector3(Float(n.x), Float(n.y), Float(n.z))
             for i in [t.a, t.b, t.c] {
@@ -123,13 +130,21 @@ struct MeshPreview: UIViewRepresentable {
             }
         }
         let indices = (0..<Int32(positions.count)).map { $0 }
+        var sources = [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals)]
+        if painted != nil {
+            let data = colorFloats.withUnsafeBufferPointer { Data(buffer: $0) }
+            sources.append(SCNGeometrySource(data: data, semantic: .color, vectorCount: positions.count,
+                                             usesFloatComponents: true, componentsPerVector: 3,
+                                             bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0,
+                                             dataStride: MemoryLayout<Float>.size * 3))
+        }
         let geometry = SCNGeometry(
-            sources: [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals)],
+            sources: sources,
             elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)]
         )
         let material = SCNMaterial()
         material.lightingModel = .physicallyBased
-        material.diffuse.contents = color
+        material.diffuse.contents = painted == nil ? color : UIColor.white
         material.roughness.contents = 0.55
         material.metalness.contents = 0.0
         geometry.materials = [material]
