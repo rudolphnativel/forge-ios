@@ -329,7 +329,7 @@ actor TripoSREngine {
         let rowStride = rank >= 2 ? strides[rank - 2] : columns
         let colStride = rank >= 2 ? strides[rank - 1] : 1
         var out = [Float](repeating: 0, count: rows * columns)
-        func read<T>(_ type: T.Type, _ convert: (T) -> Float) {
+        func read<T: MLShapedArrayScalar>(_ type: T.Type, _ convert: (T) -> Float) {
             array.withUnsafeBufferPointer(ofType: T.self) { ptr in
                 for r in 0..<rows { for c in 0..<columns {
                     out[r * columns + c] = convert(ptr[r * rowStride + c * colStride])
