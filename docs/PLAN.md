@@ -48,4 +48,12 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 - Fait : mode « Décor pour jeu vidéo » : balayage LiDAR d'une pièce ou d'un objet, couleurs tirées des images de la caméra, allègement (léger, moyen, fin), export .glb en mètres.
 - À faire : plan propre des murs avec RoomPlan, textures (au lieu des couleurs par sommet), squelette plus fin (doigts, visage), animaux en mouvement via Photo → 3D.
 
+### Poupée à partir d'une personne scannée (ajouté le 2026-12-22, demande de Rudolph)
+- Idée : à partir du scan d'une personne, fabriquer une poupée imprimable à son image.
+- Corps découpé aux articulations repérées par le squelette automatique (cou, épaules, coudes, hanches, genoux) ; chaque morceau est refermé et reçoit une rotule ou un pivot imprimable (boule et logement avec jeu réglable), pour que les membres bougent.
+- Cheveux : jamais en mèches. Ils restent une coque pleine collée au crâne, lissée, avec les mèches fines et les pointes qui dépassent fondues dans la masse (épaisseur minimale imprimable, environ 1,2 mm). Option « coiffure en relief » (stries légères) plutôt que des cheveux séparés.
+- Réglages : taille de la poupée (par exemple 15, 20 ou 30 cm), proportions réelles ou « poupée » (tête un peu plus grosse), couleurs par filament (peau, cheveux, vêtements).
+- Sortie : un fichier par morceau ou une plaque d'impression, avec la liste d'assemblage.
+- Étapes : 1) découpe et fermeture des morceaux (GeometryKit, testé), 2) rotules et logements, 3) traitement des cheveux, 4) écran Poupée dans « Personne ou animal ».
+
 ### Phases 5 et 6 · Vente, lancement — après validation, compte Apple payant.
