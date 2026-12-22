@@ -46,7 +46,7 @@ struct CaptureView: View {
                 Text("Le modèle 3D est prêt, à l'échelle réelle.")
             } actions: {
                 Button("Ouvrir dans \(mode.title)", systemImage: mode.systemImage) {
-                    path.append(Route.capturedModel(mode, url))
+                    path.append(mode == .body ? Route.bodyModel(url) : Route.capturedModel(mode, url))
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Theme.accent)
@@ -94,9 +94,9 @@ struct CaptureView: View {
         if let f = capture.feedback { return f }
         switch capture.phase {
         case .preparing: return "Préparation de la caméra…"
-        case .ready: return "Pose la pièce sur une table dégagée et vise-la"
-        case .detecting: return "Ajuste la boîte autour de la pièce, puis valide"
-        case .capturing: return "Tourne lentement autour de la pièce"
+        case .ready: return mode == .body ? "Vise la personne ou l'animal, en entier" : "Pose la pièce sur une table dégagée et vise-la"
+        case .detecting: return mode == .body ? "Ajuste la boîte autour du sujet, puis valide" : "Ajuste la boîte autour de la pièce, puis valide"
+        case .capturing: return mode == .body ? "Tourne lentement autour, le sujet ne bouge pas" : "Tourne lentement autour de la pièce"
         default: return "…"
         }
     }
@@ -118,9 +118,14 @@ struct CaptureView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(capture.passCount == 1 ? "Premier tour terminé" : "Tour \(capture.passCount) terminé")
                 .font(.title2.bold())
-            Text("Pour une pièce complète, retourne-la pour scanner le dessous. Trois tours suffisent en général.")
-                .foregroundStyle(.secondary)
-            PrimaryButton("J'ai retourné la pièce", systemImage: "arrow.triangle.2.circlepath") { capture.flipped() }
+            if mode == .body {
+                Text("Fais un deuxième tour un peu plus bas pour bien voir les jambes et le dessous des bras.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Pour une pièce complète, retourne-la pour scanner le dessous. Trois tours suffisent en général.")
+                    .foregroundStyle(.secondary)
+                PrimaryButton("J'ai retourné la pièce", systemImage: "arrow.triangle.2.circlepath") { capture.flipped() }
+            }
             GlassButton("Encore un tour sans retourner", systemImage: "arrow.clockwise") { capture.anotherPass() }
             GlassButton("Terminer et créer le modèle 3D", systemImage: "cube") { capture.finish() }
         }

@@ -116,6 +116,9 @@ enum Route: Hashable {
     case importModel(WorkMode)
     case capture(WorkMode)
     case capturedModel(WorkMode, URL)
+    case bodySource
+    case bodyModel(URL)
+    case sceneScan
     case project(PersistentIdentifier)
 
     @MainActor @ViewBuilder
@@ -130,6 +133,9 @@ enum Route: Hashable {
         case .importModel(let mode): ImportModelView(mode: mode, path: path)
         case .capture(let mode): CaptureView(mode: mode, path: path)
         case .capturedModel(let mode, let url): ImportModelView(mode: mode, path: path, preloaded: url)
+        case .bodySource: BodySourceView(path: path)
+        case .bodyModel(let url): BodyModelView(url: url)
+        case .sceneScan: SceneScanView()
         case .project(let id): ProjectDetailView(id: id)
         }
     }

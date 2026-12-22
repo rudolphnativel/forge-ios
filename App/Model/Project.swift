@@ -10,6 +10,8 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
     case copy      // Copier : pièce à l'identique
     case create    // Créer : pièce décrite en français
     case photo     // Photo → 3D : figurine extrapolée d'une photo, en couleurs
+    case body      // Personne ou animal : figurine à imprimer ou personnage à animer
+    case scene     // Décor : pièce, garage ou objet scanné pour un jeu vidéo
 
     var id: String { rawValue }
 
@@ -21,6 +23,8 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .copy: "Copier"
         case .create: "Créer"
         case .photo: "Photo → 3D"
+        case .body: "Personne ou animal"
+        case .scene: "Décor pour jeu vidéo"
         }
     }
 
@@ -32,6 +36,8 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .copy: "Refais une pièce à l'identique à partir d'un scan"
         case .create: "Décris la pièce, elle est fabriquée aux bonnes cotes"
         case .photo: "Une photo devient une figurine en volume, aux couleurs de la photo"
+        case .body: "Tourne autour : une figurine à imprimer ou un personnage à animer"
+        case .scene: "Scanne une pièce ou un objet, exporte-le pour ton jeu"
         }
     }
 
@@ -43,6 +49,8 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .copy: "square.on.square"
         case .create: "text.bubble"
         case .photo: "photo.on.rectangle.angled"
+        case .body: "figure.stand"
+        case .scene: "gamecontroller"
         }
     }
 }

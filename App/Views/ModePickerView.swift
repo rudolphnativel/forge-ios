@@ -44,6 +44,10 @@ struct ModePickerView: View {
             path.append(Route.create)
         case .photo:
             path.append(Route.photo)
+        case .body:
+            path.append(Route.bodySource)
+        case .scene:
+            path.append(LiDAR.isAvailable ? Route.sceneScan : Route.importModel(.copy))
         }
     }
 }
