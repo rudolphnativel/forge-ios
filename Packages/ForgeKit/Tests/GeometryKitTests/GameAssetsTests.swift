@@ -23,8 +23,11 @@ final class GameAssetsTests: XCTestCase {
     func testHumanRigFindsHandsAndFeet() throws {
         let rig = try XCTUnwrap(AutoRig.humanoid(person()))
         let names = Dictionary(uniqueKeysWithValues: rig.joints.map { ($0.name, $0.position) })
-        let hand = try XCTUnwrap(names["hand_end_l"])
-        XCTAssertGreaterThan(hand.x, 700)
+        let finger = try XCTUnwrap(names["middle_end_l"])
+        XCTAssertGreaterThan(finger.x, 700)
+        XCTAssertEqual(rig.joints.filter { $0.name.hasSuffix("_end_r") && $0.name != "foot_end_r" }.count, 5)
+        XCTAssertNotNil(names["jaw"])
+        XCTAssertNotNil(names["eye_l"])
         XCTAssertEqual(try XCTUnwrap(names["foot_end_r"]).z, 0, accuracy: 1)
         XCTAssertNil(rig.joints[0].parent)
     }
@@ -38,6 +41,7 @@ final class GameAssetsTests: XCTestCase {
         let tip = try XCTUnwrap(mesh.vertices.indices.max { mesh.vertices[$0].x < mesh.vertices[$1].x })
         let main = weights[tip].joints[0]
         XCTAssertTrue(rig.joints[main].name.hasSuffix("_l"), rig.joints[main].name)
+        XCTAssertFalse(rig.joints[main].name.hasPrefix("upper_arm"), rig.joints[main].name)
     }
 
     func testQuadrupedRigHasFourLegs() throws {
@@ -79,5 +83,51 @@ final class GameAssetsTests: XCTestCase {
         XCTAssertGreaterThan(light.mesh.triangles.count, 50)
         XCTAssertEqual(light.triangleColors.count, light.mesh.triangles.count)
         XCTAssertEqual(light.mesh.size.z, 80, accuracy: 10)
+    }
+
+    func testWalkClipSwingsLegsForwardAndKeepsQuaternionsUnit() throws {
+        let rig = try XCTUnwrap(AutoRig.humanoid(person()))
+        let clips = AnimationLibrary.clips(for: rig)
+        XCTAssertEqual(clips.map(\.name), ["repos", "marche", "salut"])
+        let walk = clips[1]
+        let thigh = try XCTUnwrap(rig.index(of: "thigh_l"))
+        let rotations = try XCTUnwrap(walk.rotations[thigh])
+        XCTAssertEqual(rotations.count, walk.times.count)
+        // Au quart du cycle, la jambe gauche part vers l'avant.
+        let quarter = rotations[walk.times.count / 4]
+        let leg = quarter.rotate(Vec3(0, 0, -1))
+        XCTAssertGreaterThan(leg.dot(rig.forward), 0.2)
+        for list in walk.rotations.values { for q in list {
+            XCTAssertEqual(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w, 1, accuracy: 1e-9)
+        } }
+        // Au repos, les bras descendent le long du corps.
+        let idle = clips[0]
+        let upper = try XCTUnwrap(rig.index(of: "upper_arm_l"))
+        let arm = try XCTUnwrap(idle.rotations[upper]?.first).rotate(Vec3(1, 0, 0))
+        XCTAssertLessThan(arm.z, -0.8)
+    }
+
+    func testSceneWithDecorAndAnimatedCharactersIsWellFormed() throws {
+        let floor = PaintedMesh(mesh: extrude(Contour([Vec2(-3000, -3000), Vec2(3000, -3000), Vec2(3000, 3000), Vec2(-3000, 3000)]),
+                                                  from: -50, to: 0), color: RGB(0.5, 0.5, 0.5))
+        let decor = SceneItem(name: "decor", mesh: floor.mesh, vertexColors: floor.vertexColors())
+        let hero = SceneItem.character(name: "heros", painted: PaintedMesh(mesh: person(), color: RGB(1, 0.8, 0.6)), body: .human)
+            .translated(by: Vec3(500, 0, 0))
+        let data = MeshExporter.glbScene([decor, hero, hero.translated(by: Vec3(-1500, 0, 0))])
+        let jsonLength = Int(data.readLE(UInt32.self, at: 12))
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data.subdata(in: 20..<(20 + jsonLength))) as? [String: Any])
+        XCTAssertEqual((json["meshes"] as? [Any])?.count, 3)
+        XCTAssertEqual((json["skins"] as? [Any])?.count, 2)
+        let animations = try XCTUnwrap(json["animations"] as? [[String: Any]])
+        XCTAssertEqual(animations.compactMap { $0["name"] as? String }, ["repos", "marche", "salut"])
+        let nodes = try XCTUnwrap(json["nodes"] as? [[String: Any]])
+        for animation in animations {
+            for channel in try XCTUnwrap(animation["channels"] as? [[String: Any]]) {
+                let target = try XCTUnwrap(channel["target"] as? [String: Any])
+                XCTAssertLessThan(try XCTUnwrap(target["node"] as? Int), nodes.count)
+            }
+        }
+        XCTAssertEqual(Int(data.readLE(UInt32.self, at: 8)), data.count)
+        if let path = ProcessInfo.processInfo.environment["GLB_OUT"] { try data.write(to: URL(fileURLWithPath: path)) }
     }
 }

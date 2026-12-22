@@ -74,7 +74,7 @@ public enum DollBuilder {
 
         // 2. Chaque triangle va au morceau de l'os le plus proche…
         let weights = skeleton.skinWeights(for: mesh)
-        var vertexGroup = weights.map { w -> String in groups[skeleton.joints[w.joints[0]].name] ?? "torse" }
+        var vertexGroup = weights.map { w -> String in group(of: skeleton.joints[w.joints[0]].name) }
         func centroid(_ t: Triangle) -> Vec3 { (mesh.vertices[t.a] + mesh.vertices[t.b] + mesh.vertices[t.c]) / 3 }
 
         // … puis on redresse la frontière sur le plan de chaque coupe.
@@ -150,6 +150,16 @@ public enum DollBuilder {
             out.append(DollPiece(name: "cheville " + name, part: PaintedMesh(mesh: pin, color: RGB(0.9, 0.9, 0.9))))
         }
         return out
+    }
+
+    /// Morceau auquel appartient un os (doigts → avant-bras, visage → tête).
+    static func group(of joint: String) -> String {
+        if let g = groups[joint] { return g }
+        if ["thumb", "index", "middle", "ring", "pinky"].contains(where: { joint.hasPrefix($0) }) {
+            return joint.hasSuffix("_l") ? "avant-bras gauche" : "avant-bras droit"
+        }
+        if joint.hasPrefix("jaw") || joint.hasPrefix("eye") { return "tête" }
+        return "torse"
     }
 
     static func descendants(of group: String) -> [String] {

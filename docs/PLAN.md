@@ -46,7 +46,8 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 ### Personne ou animal, décor pour jeu vidéo (ajouté le 2026-12-22)
 - Fait : mode « Personne ou animal » : scan en tournant autour (Object Capture) ou scan importé ; usage Imprimer (hauteur, socle, couleurs par filament, 3MF) ou Animer (maillage allégé, squelette posé automatiquement pour une personne ou un animal à quatre pattes, poids des os, export .glb pour Blender, Unity, Unreal, Godot, Mixamo).
 - Fait : mode « Décor pour jeu vidéo » : balayage LiDAR d'une pièce ou d'un objet, couleurs tirées des images de la caméra, allègement (léger, moyen, fin), export .glb en mètres.
-- À faire : plan propre des murs avec RoomPlan, textures (au lieu des couleurs par sommet), squelette plus fin (doigts, visage), animaux en mouvement via Photo → 3D.
+- Fait (2026-12-22) : squelette avec doigts (5 par main), mâchoire et yeux ; animal avec queue et mâchoire. Animations incluses dans le .glb : repos, marche, salut (personne), repos, marche (animal). Personnages gardés dans l'app (Documents/Personnages) et posés d'un toucher sur le sol d'un décor scanné : une seule scène .glb (décor + personnages animés). Animal pris en photo → « Animer ce modèle ».
+- À faire : plan propre des murs avec RoomPlan, textures (au lieu des couleurs par sommet), plus d'animations (course, saut, attaque), retargeting vers les squelettes standard (Mixamo, Unreal).
 
 ### Poupée à partir d'une personne scannée (ajouté le 2026-12-22, demande de Rudolph)
 - Idée : à partir du scan d'une personne, fabriquer une poupée imprimable à son image.

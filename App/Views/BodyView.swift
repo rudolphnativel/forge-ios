@@ -67,6 +67,9 @@ struct BodyModelView: View {
     @State private var saved = false
     @State private var dollSettings = DollSettings()
     @State private var dollPieces: [String] = []
+    @State private var realHeight = 1700.0
+    @State private var clipNames: [String] = []
+    @State private var keptCharacter = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -98,7 +101,7 @@ struct BodyModelView: View {
         }
         .task { await load() }
         .task(id: Key(body: body3D, use: use, height: height, base: base, filaments: filaments, budget: budget,
-                      doll: dollSettings, loaded: source != nil)) { await rebuild() }
+                      doll: dollSettings, realHeight: realHeight, loaded: source != nil)) { await rebuild() }
         .onChange(of: body3D) { if body3D != .human, use == .doll { use = .print } }
         .sheet(isPresented: $showExport) {
             if let part = printPart {
@@ -109,7 +112,7 @@ struct BodyModelView: View {
 
     private struct Key: Equatable {
         var body: AutoRig.Body, use: Use, height: Double, base: Bool, filaments: Int, budget: Int
-        var doll: DollSettings, loaded: Bool
+        var doll: DollSettings, realHeight: Double, loaded: Bool
     }
 
     private var displayedSize: Vec3? {
@@ -165,7 +168,8 @@ struct BodyModelView: View {
                         Text("Moyen").tag(20_000)
                         Text("Fin").tag(60_000)
                     }
-                    Text("Squelette posé automatiquement (os en orange). Le fichier .glb s'ouvre dans Blender, Unity, Unreal, Godot ou Mixamo pour l'animer.")
+                    MillimeterSlider("Taille réelle", value: $realHeight, in: 50...2500, step: 10)
+                    Text("Squelette posé automatiquement (os en orange), doigts et visage compris. Animations incluses : \(clipNames.joined(separator: ", ")). Le fichier .glb s'ouvre dans Blender, Unity, Unreal ou Godot.")
                         .font(.footnote).foregroundStyle(.secondary)
                     if let glbURL {
                         ShareLink(item: glbURL) {
@@ -175,6 +179,9 @@ struct BodyModelView: View {
                         .buttonStyle(.glassProminent)
                         .tint(Theme.accent)
                     }
+                    GlassButton(keptCharacter ? "Gardé pour tes décors" : "Garder pour un décor",
+                                systemImage: keptCharacter ? "checkmark" : "person.crop.square.badge.plus") { keepCharacter() }
+                        .disabled(keptCharacter || animated == nil)
                     Text(body3D == .human
                          ? "Pour un bon squelette : bras écartés, jambes un peu ouvertes pendant le scan."
                          : "Pour un bon squelette : l'animal debout, les quatre pattes visibles.")
@@ -190,6 +197,13 @@ struct BodyModelView: View {
     private func load() async {
         guard source == nil else { return }
         let url = self.url
+        if url.pathExtension == CharacterStore.fileExtension, let saved = try? CharacterStore.load(url) {
+            source = saved.painted.mapped { $0.placedOnBed() }
+            body3D = saved.body
+            use = .animate
+            realHeight = source?.mesh.size.z ?? realHeight
+            return
+        }
         let result = await Task.detached(priority: .userInitiated) { () -> PaintedMesh? in
             let painted = ModelImport.loadPainted(url) ?? (try? ModelImport.load(url)).map { PaintedMesh(mesh: $0) }
             guard var p = painted, !p.mesh.isEmpty else { return nil }
@@ -199,7 +213,10 @@ struct BodyModelView: View {
             }
             return p.mapped { $0.placedOnBed() }
         }.value
-        if let result { source = result } else { error = "Ce fichier ne contient pas de modèle 3D lisible." }
+        if let result {
+            source = result
+            realHeight = result.mesh.size.z
+        } else { error = "Ce fichier ne contient pas de modèle 3D lisible." }
     }
 
     private func rebuild() async {
@@ -236,18 +253,21 @@ struct BodyModelView: View {
             withAnimation(Theme.spring) { printPart = part }
             saved = false
         } else {
-            let result = await Task.detached(priority: .userInitiated) { () -> (PaintedMesh, Skeleton?, URL?) in
-                let light = source.welded(tolerance: 0.5).simplified(targetTriangles: budget)
-                let rig = AutoRig.skeleton(for: light.mesh, body: body)
-                let data = MeshExporter.glb(light.mesh, vertexColors: light.vertexColors(), skeleton: rig,
-                                            name: body == .human ? "personnage" : "animal")
+            let target = realHeight
+            let result = await Task.detached(priority: .userInitiated) { () -> (PaintedMesh, Skeleton?, URL?, [String]) in
+                let sized = source.mapped { $0.scaled(by: target / max($0.size.z, 1e-6)).placedOnBed() }
+                let light = sized.welded(tolerance: target / 2000).simplified(targetTriangles: budget)
+                let item = SceneItem.character(name: body == .human ? "personnage" : "animal", painted: light, body: body)
+                let data = MeshExporter.glbScene([item])
                 let file = FileManager.default.temporaryDirectory
                     .appending(path: body == .human ? "forge-personnage.glb" : "forge-animal.glb")
                 let ok = (try? data.write(to: file)) != nil
-                return (light, rig, ok ? file : nil)
+                return (light, item.skeleton, ok ? file : nil, item.clips.map(\.name))
             }.value
             withAnimation(Theme.spring) { animated = (result.0, result.1) }
             glbURL = result.2
+            clipNames = result.3
+            keptCharacter = false
         }
     }
 
@@ -267,6 +287,15 @@ struct BodyModelView: View {
             colors += Array(repeating: RGB(0.95, 0.42, 0.11), count: faces.count)
         }
         return PaintedMesh(mesh: mesh, triangleColors: colors)
+    }
+
+    private func keepCharacter() {
+        guard let a = animated else { return }
+        let count = CharacterStore.all().count + 1
+        let name = (body3D == .human ? "Personnage " : "Animal ") + "\(count)"
+        if (try? CharacterStore.save(SavedCharacter(name: name, body: body3D, painted: a.mesh))) != nil {
+            keptCharacter = true
+        }
     }
 
     private func save() {

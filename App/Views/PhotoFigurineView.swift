@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 /// Photo → 3D : le sujet est détouré sur l'iPhone, son volume caché est extrapolé
 /// à partir de la silhouette, et les couleurs de la photo sont réduites au nombre de filaments.
 struct PhotoFigurineView: View {
+    @Binding var path: NavigationPath
     @Environment(\.modelContext) private var context
     @State private var item: PhotosPickerItem?
     @State private var photo: UIImage?
@@ -176,6 +177,14 @@ struct PhotoFigurineView: View {
                                 .fill(Color(red: part.palette[i].r, green: part.palette[i].g, blue: part.palette[i].b))
                                 .frame(width: 26, height: 26)
                                 .overlay(Circle().stroke(.black.opacity(0.12)))
+                        }
+                    }
+                }
+                if method == .ai, let raw = aiRaw {
+                    GlassButton("Animer ce modèle", systemImage: "figure.walk.motion") {
+                        let painted = Self.oriented(raw, turnsX: turnsX, turnsZ: turnsZ, height: 400)
+                        if let url = try? CharacterStore.temporary(painted, name: "Animal", body: .fourLegged) {
+                            path.append(Route.bodyModel(url))
                         }
                     }
                 }
