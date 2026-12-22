@@ -49,6 +49,7 @@ final class TriplaneTests: XCTestCase {
         var settings = NeuralFieldSettings()
         settings.resolution = 32
         settings.batchSize = 5000
+        settings.threshold = 10
         // Faux décodeur : boule de rayon 0,5 (sortie brute, négative dehors), rouge en haut, bleu en bas.
         let painted = try NeuralField.reconstruct(triplane: t, settings: settings) { f, count in
             var out = [Float](repeating: 0, count: count * 4)
@@ -67,6 +68,21 @@ final class TriplaneTests: XCTestCase {
         let reds = painted.triangleColors.filter { $0.r > 0.9 }.count
         XCTAssertGreaterThan(reds, painted.triangleColors.count / 3)
         XCTAssertLessThan(reds, painted.triangleColors.count * 2 / 3)
+    }
+
+    func testPointQueryVariantWithActivatedDensity() throws {
+        var settings = NeuralFieldSettings()
+        settings.resolution = 30
+        // Densité déjà positive (TripoSR) : cube de demi-côté 0,4, couleur déjà entre 0 et 1.
+        let painted = try NeuralField.reconstruct(settings: settings) { points in
+            points.flatMap { p -> [Float] in
+                let inside = max(abs(p.x), abs(p.y), abs(p.z)) < 0.4
+                return [inside ? 50 : 0, 0.2, 0.6, 0.4]
+            }
+        }
+        XCTAssertTrue(painted.mesh.isWatertight)
+        XCTAssertEqual(painted.mesh.size.y, 0.8, accuracy: 0.08)
+        XCTAssertEqual(painted.triangleColors.first?.g ?? 0, 0.6, accuracy: 1e-6)
     }
 
     func testSmallFloatersAreRemoved() {

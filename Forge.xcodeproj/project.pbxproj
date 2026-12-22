@@ -11,7 +11,6 @@
 		F0A000000000000000000102 /* ScanKit in Frameworks */ = {isa = PBXBuildFile; productRef = F0A000000000000000000202 /* ScanKit */; };
 		F0A000000000000000000103 /* AIKit in Frameworks */ = {isa = PBXBuildFile; productRef = F0A000000000000000000203 /* AIKit */; };
 		F0A000000000000000000104 /* DesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = F0A000000000000000000204 /* DesignSystem */; };
-		F0A000000000000000000105 /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = F0A000000000000000000205 /* onnxruntime */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,7 +35,6 @@
 				F0A000000000000000000102 /* ScanKit in Frameworks */,
 				F0A000000000000000000103 /* AIKit in Frameworks */,
 				F0A000000000000000000104 /* DesignSystem in Frameworks */,
-				F0A000000000000000000105 /* onnxruntime in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -84,7 +82,6 @@
 				F0A000000000000000000202 /* ScanKit */,
 				F0A000000000000000000203 /* AIKit */,
 				F0A000000000000000000204 /* DesignSystem */,
-				F0A000000000000000000205 /* onnxruntime */,
 			);
 			productName = Forge;
 			productReference = F0A000000000000000000301 /* Forge.app */;
@@ -116,7 +113,6 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				F0A000000000000000000A01 /* XCLocalSwiftPackageReference "Packages/ForgeKit" */,
-				F0A000000000000000000A02 /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = F0A000000000000000000602 /* Products */;
@@ -289,23 +285,7 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		F0A000000000000000000A02 /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/microsoft/onnxruntime-swift-package-manager";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 1.20.0;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
 /* Begin XCSwiftPackageProductDependency section */
-		F0A000000000000000000205 /* onnxruntime */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F0A000000000000000000A02 /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */;
-			productName = onnxruntime;
-		};
 		F0A000000000000000000201 /* GeometryKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = F0A000000000000000000A01 /* XCLocalSwiftPackageReference "Packages/ForgeKit" */;

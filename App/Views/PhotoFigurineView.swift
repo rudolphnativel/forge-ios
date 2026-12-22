@@ -21,14 +21,14 @@ struct PhotoFigurineView: View {
     @State private var error: String?
     @State private var showExport = false
     @State private var saved = false
-    @State private var method: Method = SF3DFiles.engineAvailable && SF3DFiles.isInstalled ? .ai : .silhouette
+    @State private var method: Method = TripoSRFiles.isInstalled ? .ai : .silhouette
     @State private var photoImage: CGImage?
     @State private var aiRaw: PaintedMesh?
     @State private var aiTask: Task<Void, Never>?
     @State private var aiProgress = AIProgress()
     @State private var turnsX = 0
     @State private var turnsZ = 0
-    @State private var store = SF3DModelStore()
+    @State private var store = TripoSRModelStore()
     @State private var showImporter = false
 
     enum Method: String, CaseIterable, Identifiable {
@@ -81,7 +81,7 @@ struct PhotoFigurineView: View {
                            aiCount: aiRaw?.mesh.triangles.count ?? 0, turnsX: turnsX, turnsZ: turnsZ)) { await rebuild() }
         .onChange(of: method) { startAIIfPossible() }
         .onChange(of: store.state) { startAIIfPossible() }
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.package, .folder, .item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { store.importFiles(urls) }
         }
         .sheet(isPresented: $showExport) {
@@ -109,7 +109,7 @@ struct PhotoFigurineView: View {
             if let p = aiProgress.value {
                 ProgressView(value: p).tint(Theme.accent).padding(.horizontal, 40)
                 Text("L'IA reconstruit l'objet… \(Int(p * 100)) %").foregroundStyle(.secondary)
-                Text("Compte une à deux minutes. Garde l'app ouverte.").font(.footnote).foregroundStyle(.secondary)
+                Text("Compte moins d'une minute. Garde l'app ouverte.").font(.footnote).foregroundStyle(.secondary)
                 Button("Annuler", role: .cancel) { aiTask?.cancel(); aiTask = nil; aiProgress.value = nil; method = .silhouette }
                     .buttonStyle(.glass)
             } else if isWorking {
@@ -201,15 +201,14 @@ struct PhotoFigurineView: View {
             ForEach(Method.allCases) { Text($0.rawValue).tag($0) }
         }
         .pickerStyle(.segmented)
-        .disabled(!SF3DFiles.engineAvailable)
     }
 
     private var attribution: some View {
-        Text("Powered by Stability AI · modèle SF3D, licence Stability AI Community")
+        Text("IA TripoSR (Stability AI et Tripo AI, licence MIT), sur l'iPhone")
             .font(.caption2).foregroundStyle(.secondary)
     }
 
-    /// Téléchargement ou import du modèle d'IA (1,7 Go, une seule fois).
+    /// Téléchargement ou import du modèle d'IA (800 Mo, une seule fois).
     private var aiModelCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Modèle d'IA à installer", systemImage: "cpu").font(.headline)
@@ -217,12 +216,17 @@ struct PhotoFigurineView: View {
             case .downloading(let p):
                 ProgressView(value: p).tint(Theme.accent)
                 HStack {
-                    Text("\(Int(p * 100)) % de 1,7 Go").font(.footnote).foregroundStyle(.secondary)
+                    Text("\(Int(p * 100)) % de 840 Mo").font(.footnote).foregroundStyle(.secondary)
                     Spacer()
                     Button("Annuler") { store.cancel() }.font(.footnote)
                 }
+            case .compiling:
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Préparation du modèle pour ton iPhone…").font(.footnote).foregroundStyle(.secondary)
+                }
             default:
-                Text("Une seule fois : 1,7 Go, en Wi-Fi de préférence. Ensuite tout se fait sur l'iPhone, sans connexion.")
+                Text("Une seule fois : 840 Mo, en Wi-Fi de préférence. Ensuite tout se fait sur l'iPhone, sans connexion.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if case .failed(let message) = store.state {
                     Text(message).font(.footnote).foregroundStyle(Theme.warning)
@@ -252,7 +256,7 @@ struct PhotoFigurineView: View {
                     try SubjectExtractor.networkInput(from: cg)
                 }.value
                 try Task.checkCancellation()
-                let painted = try await SF3DEngine.shared.reconstruct(pixels: pixels, settings: NeuralFieldSettings()) { p in
+                let painted = try await TripoSREngine.shared.reconstruct(pixels: pixels, settings: NeuralFieldSettings()) { p in
                     Task { @MainActor in if progressBox.value != nil { progressBox.value = p } }
                 }
                 try Task.checkCancellation()

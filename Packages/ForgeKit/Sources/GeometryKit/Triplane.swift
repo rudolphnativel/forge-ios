@@ -62,8 +62,8 @@ public struct NeuralFieldSettings: Sendable {
     public var radius: Double = 0.87
     /// Cases par côté de la grille de densité (plus = plus fin, plus lent).
     public var resolution: Int = 112
-    /// Seuil de densité qui sépare l'intérieur de l'extérieur.
-    public var threshold: Float = 10
+    /// Seuil de densité qui sépare l'intérieur de l'extérieur (10 pour SF3D, 25 pour TripoSR).
+    public var threshold: Float = 25
     /// Points envoyés d'un coup au décodeur.
     public var batchSize: Int = 32_768
     /// Morceaux détachés plus petits que cette part de la surface : supprimés.
@@ -80,12 +80,26 @@ public struct NeuralFieldSettings: Sendable {
 /// fait appliquer une sigmoïde.
 public enum NeuralField {
     public typealias Decoder = (_ features: [Float], _ count: Int) throws -> [Float]
+    /// Reçoit des points dans le repère du réseau (±radius), rend `n × 4` valeurs.
+    public typealias Query = (_ points: [Vec3]) throws -> [Float]
 
+    /// Variante où l'on échantillonne soi-même le triplan avant le décodeur.
     public static func reconstruct(
         triplane: Triplane,
         settings: NeuralFieldSettings = NeuralFieldSettings(),
         progress: ((Double) -> Void)? = nil,
         decode: Decoder
+    ) throws -> PaintedMesh {
+        try reconstruct(settings: settings, progress: progress) { points in
+            try decode(triplane.features(at: points.map { $0 / settings.radius }), points.count)
+        }
+    }
+
+    /// Variante générique : le réseau répond directement pour une liste de points.
+    public static func reconstruct(
+        settings: NeuralFieldSettings = NeuralFieldSettings(),
+        progress: ((Double) -> Void)? = nil,
+        query: Query
     ) throws -> PaintedMesh {
         let n = max(settings.resolution, 8)
         let side = n + 1
@@ -107,9 +121,9 @@ public enum NeuralField {
             for idx in start..<(start + count) {
                 let i = idx % side, j = (idx / side) % side, k = idx / (side * side)
                 let p = origin + Vec3(Double(i), Double(j), Double(k)) * step
-                points.append(p / settings.radius)
+                points.append(p)
             }
-            let out = try decode(triplane.features(at: points), count)
+            let out = try query(points)
             guard out.count >= count * 4 else { throw GeometryError.invalidSettings("réponse du décodeur incomplète") }
             var d = [Float](repeating: 0, count: count)
             for q in 0..<count {
@@ -151,9 +165,9 @@ public enum NeuralField {
             for q in t..<(t + count) {
                 let tri = mesh.triangles[q]
                 let c = (mesh.vertices[tri.a] + mesh.vertices[tri.b] + mesh.vertices[tri.c]) / 3
-                points.append(c / settings.radius)
+                points.append(c)
             }
-            let out = try decode(triplane.features(at: points), count)
+            let out = try query(points)
             guard out.count >= count * 4 else { throw GeometryError.invalidSettings("réponse du décodeur incomplète") }
             for q in 0..<count {
                 func channel(_ v: Float) -> Double {
