@@ -43,4 +43,9 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 - Fait : réduction des couleurs au nombre de filaments (k-moyennes), export 3MF couleurs (matières de base, lu par Bambu Studio 2.5, OrcaSlicer, PrusaSlicer) et OBJ + MTL en ZIP, part de surface par filament.
 - À faire : couleurs des scans texturés (Object Capture), pinceau pour repeindre une zone.
 
+### Personne ou animal, décor pour jeu vidéo (ajouté le 2026-12-22)
+- Fait : mode « Personne ou animal » : scan en tournant autour (Object Capture) ou scan importé ; usage Imprimer (hauteur, socle, couleurs par filament, 3MF) ou Animer (maillage allégé, squelette posé automatiquement pour une personne ou un animal à quatre pattes, poids des os, export .glb pour Blender, Unity, Unreal, Godot, Mixamo).
+- Fait : mode « Décor pour jeu vidéo » : balayage LiDAR d'une pièce ou d'un objet, couleurs tirées des images de la caméra, allègement (léger, moyen, fin), export .glb en mètres.
+- À faire : plan propre des murs avec RoomPlan, textures (au lieu des couleurs par sommet), squelette plus fin (doigts, visage), animaux en mouvement via Photo → 3D.
+
 ### Phases 5 et 6 · Vente, lancement — après validation, compte Apple payant.
