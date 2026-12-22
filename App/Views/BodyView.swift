@@ -47,6 +47,7 @@ struct BodyModelView: View {
 
     enum Use: String, CaseIterable, Identifiable {
         case print = "Imprimer"
+        case doll = "Poupée"
         case animate = "Animer"
         var id: String { rawValue }
     }
@@ -64,6 +65,8 @@ struct BodyModelView: View {
     @State private var showExport = false
     @State private var error: String?
     @State private var saved = false
+    @State private var dollSettings = DollSettings()
+    @State private var dollPieces: [String] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,7 +86,7 @@ struct BodyModelView: View {
         .navigationTitle(body3D == .human ? "Personne" : "Animal")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if use == .print, printPart != nil {
+            if use != .animate, printPart != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") { save() }
                         .disabled(saved)
@@ -95,24 +98,26 @@ struct BodyModelView: View {
         }
         .task { await load() }
         .task(id: Key(body: body3D, use: use, height: height, base: base, filaments: filaments, budget: budget,
-                      loaded: source != nil)) { await rebuild() }
+                      doll: dollSettings, loaded: source != nil)) { await rebuild() }
+        .onChange(of: body3D) { if body3D != .human, use == .doll { use = .print } }
         .sheet(isPresented: $showExport) {
             if let part = printPart {
-                ExportPanel(mesh: part.mesh, name: "Figurine", multiColor: part).presentationDetents([.medium, .large])
+                ExportPanel(mesh: part.mesh, name: use == .doll ? "Poupee" : "Figurine", multiColor: part).presentationDetents([.medium, .large])
             }
         }
     }
 
     private struct Key: Equatable {
-        var body: AutoRig.Body, use: Use, height: Double, base: Bool, filaments: Int, budget: Int, loaded: Bool
+        var body: AutoRig.Body, use: Use, height: Double, base: Bool, filaments: Int, budget: Int
+        var doll: DollSettings, loaded: Bool
     }
 
     private var displayedSize: Vec3? {
-        use == .print ? printPart?.mesh.size : animated?.mesh.mesh.size
+        use == .animate ? animated?.mesh.mesh.size : printPart?.mesh.size
     }
 
     @ViewBuilder private var preview: some View {
-        if let part = printPart, use == .print {
+        if let part = printPart, use != .animate {
             MeshPreview(mesh: part.mesh, triangleColors: part.materialIndex.map { part.palette[$0] })
         } else if let a = animated, use == .animate {
             let withBones = Self.withBones(a.mesh, skeleton: a.skeleton)
@@ -133,10 +138,24 @@ struct BodyModelView: View {
                 }
                 .pickerStyle(.segmented)
                 Picker("Usage", selection: $use) {
-                    ForEach(Use.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(Use.allCases.filter { $0 != .doll || body3D == .human }) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                if use == .print {
+                if use == .doll {
+                    MillimeterSlider("Taille de la poupée", value: $dollSettings.height, in: 100...400, step: 10)
+                    HStack {
+                        Text("Cheveux").font(.subheadline)
+                        Slider(value: $dollSettings.hairSmoothing, in: 0...1, step: 0.1).tint(Theme.accent)
+                        Text(dollSettings.hairSmoothing > 0.6 ? "coque lisse" : dollSettings.hairSmoothing > 0.2 ? "relief léger" : "tel quel")
+                            .font(.subheadline).foregroundStyle(.secondary).frame(width: 90)
+                    }
+                    MillimeterSlider("Jeu des pivots", value: $dollSettings.clearance, in: 0.1...0.5, step: 0.05)
+                    Stepper("Filaments : \(filaments)", value: $filaments, in: 1...8)
+                    if !dollPieces.isEmpty {
+                        Text("\(dollPieces.count) morceaux sur la plaque. Les chevilles relient cou, épaules, coudes, hanches et genoux : enfonce-les, les membres pivotent. Les cheveux restent collés au crâne, en une seule coque.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else if use == .print {
                     MillimeterSlider("Hauteur", value: $height, in: 30...300, step: 5)
                     Toggle("Socle pour tenir debout", isOn: $base).tint(Theme.accent)
                     Stepper("Filaments : \(filaments)", value: $filaments, in: 1...8)
@@ -186,7 +205,22 @@ struct BodyModelView: View {
     private func rebuild() async {
         guard let source else { return }
         let use = self.use, body = body3D, h = height, base = self.base, n = filaments, budget = self.budget
-        if use == .print {
+        if use == .doll {
+            let ds = dollSettings
+            let result = await Task.detached(priority: .userInitiated) { () -> (MultiColorPart, [String])? in
+                guard let pieces = try? DollBuilder.build(from: source, settings: ds) else { return nil }
+                return (DollBuilder.plate(pieces).quantized(to: n), pieces.map(\.name))
+            }.value
+            if let result {
+                error = nil
+                withAnimation(Theme.spring) { printPart = result.0 }
+                dollPieces = result.1
+            } else {
+                printPart = nil
+                error = "Impossible de découper ce scan en poupée : il faut une personne debout, bras écartés."
+            }
+            saved = false
+        } else if use == .print {
             let part = await Task.detached(priority: .userInitiated) { () -> MultiColorPart in
                 var p = source.mapped { m in m.scaled(by: h / max(m.size.z, 1e-6)).placedOnBed() }
                 if base, let b = p.mesh.bounds {
@@ -237,7 +271,8 @@ struct BodyModelView: View {
 
     private func save() {
         guard let part = printPart else { return }
-        context.insert(Project(name: body3D == .human ? "Figurine personne" : "Figurine animal", mode: .body,
+        let title = use == .doll ? "Poupée" : body3D == .human ? "Figurine personne" : "Figurine animal"
+        context.insert(Project(name: title, mode: .body,
                                summary: "\(part.palette.count) couleurs, h \(Measure.mm(part.mesh.size.z, decimals: 0))",
                                mesh: part.mesh))
         saved = true

@@ -54,6 +54,7 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 - Cheveux : jamais en mèches. Ils restent une coque pleine collée au crâne, lissée, avec les mèches fines et les pointes qui dépassent fondues dans la masse (épaisseur minimale imprimable, environ 1,2 mm). Option « coiffure en relief » (stries légères) plutôt que des cheveux séparés.
 - Réglages : taille de la poupée (par exemple 15, 20 ou 30 cm), proportions réelles ou « poupée » (tête un peu plus grosse), couleurs par filament (peau, cheveux, vêtements).
 - Sortie : un fichier par morceau ou une plaque d'impression, avec la liste d'assemblage.
-- Étapes : 1) découpe et fermeture des morceaux (GeometryKit, testé), 2) rotules et logements, 3) traitement des cheveux, 4) écran Poupée dans « Personne ou animal ».
+- Fait (v1) : découpe aux 9 articulations, morceaux refermés par un couvercle plan percé d'un logement, chevilles imprimées à part (pivots), cheveux lissés en coque, plaque d'impression multicolore, choix « Poupée » dans « Personne ou animal ».
+- À faire : vraies rotules (boule et logement, il faut des opérations booléennes), proportions « poupée » (tête plus grosse), mains et pieds articulés.
 
 ### Phases 5 et 6 · Vente, lancement — après validation, compte Apple payant.
