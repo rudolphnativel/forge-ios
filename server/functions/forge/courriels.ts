@@ -99,6 +99,14 @@ export const alerteBudget = (mois: string, depense: string, budget: string) =>
     notes: ["Pour la rouvrir, augmente le budget dans la console."],
   });
 
+export const alerteAdresse = (nouvelle: string) =>
+  composer({
+    sujet: "L'adresse de ta console Forge a changé",
+    titre: "Nouvelle adresse",
+    intro: `Les e-mails de la console Forge partent désormais vers ${nouvelle}.`,
+    notes: ["C'est toi ? Rien à faire.", "Ce n'est pas toi ? Reconnecte-toi tout de suite à la console et remets ton adresse."],
+  });
+
 export async function envoyer(base: string, cle: string, a: string, c: Courriel, appeler: typeof fetch = fetch): Promise<string | null> {
   let rep: Response;
   try {

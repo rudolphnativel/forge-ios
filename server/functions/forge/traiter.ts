@@ -72,7 +72,13 @@ export interface Base {
   majContenu(cle: string, valeur: unknown, verifieLe: string | null): Promise<void>;
   compter(mode: string, resultat: string): Promise<void>;
   tableau(): Promise<Record<string, unknown>>;
+  /** Clés des services, chiffrées dans le coffre de Supabase. */
+  lireCle(nom: string): Promise<string | null>;
+  definirCle(nom: NomCle, valeur: string): Promise<void>;
+  cles(): Promise<{ nom: string; fin: string; modifiee_le: string }[]>;
 }
+
+export type NomCle = "FORGE_DEEPSEEK_KEY" | "FORGE_MAILHUB_KEY" | "FORGE_ADMIN_EMAIL";
 
 export interface Serveur {
   base: Base;
@@ -86,6 +92,10 @@ export interface Serveur {
   appeler?: typeof fetch;
   maintenant?: () => number;
   enFond?: (t: Promise<unknown>) => void;
+  /** D'où vient chaque clé (console Forge, admin partagée, secret Supabase), pour la console. */
+  sources?: Record<string, string>;
+  /** Oublie les clés gardées en mémoire après un changement depuis la console. */
+  oublierCles?: () => void;
 }
 
 const CORS = {
@@ -153,6 +163,8 @@ export async function traiter(requete: Request, s: Serveur): Promise<Response> {
         return reponse(200, { ...(await s.base.tableau()), faceId: (a.passkeys ?? []).map((k) => ({ id: k.id, cree: k.cree })) });
       });
       case "admin-ia": return await avecAdmin(autorisation, s, () => adminIa(d, s));
+      case "admin-cles": return await avecAdmin(autorisation, s, () => adminCles(s));
+      case "admin-cle": return await avecAdmin(autorisation, s, () => adminCle(d, s));
       case "admin-comptes": return await avecAdmin(autorisation, s, async () => reponse(200, { comptes: (await s.base.comptes()).map((c) => profil(c)) }));
       case "admin-compte": return await avecAdmin(autorisation, s, () => adminCompte(d, s));
       case "admin-contenu": return await avecAdmin(autorisation, s, () => adminContenu(d, s));
@@ -511,6 +523,41 @@ async function avecAdmin(autorisation: string | null, s: Serveur, f: () => Promi
   const session = await lireSession(autorisation, await s.base.cleSession(), maintenant(s));
   if (session?.sub !== "admin") return refus(401, "session", "Reconnecte-toi à la console.");
   return await f();
+}
+
+// MARK: Clés des services, réglées depuis la console (jamais affichées : seulement leurs 4 derniers caractères)
+
+const CLES: Record<NomCle, string> = {
+  FORGE_DEEPSEEK_KEY: "Clé DeepSeek",
+  FORGE_MAILHUB_KEY: "Clé MailHub",
+  FORGE_ADMIN_EMAIL: "Adresse de la console",
+};
+
+async function adminCles(s: Serveur): Promise<Response> {
+  const enregistrees = new Map((await s.base.cles()).map((c) => [c.nom, c]));
+  return reponse(200, {
+    cles: (Object.keys(CLES) as NomCle[]).map((nom) => ({
+      nom, libelle: CLES[nom], fin: enregistrees.get(nom)?.fin ?? null,
+      modifieeLe: enregistrees.get(nom)?.modifiee_le ?? null, source: s.sources?.[nom] ?? "absente",
+    })),
+  });
+}
+
+async function adminCle(d: Record<string, unknown>, s: Serveur): Promise<Response> {
+  const nom = d.nom as NomCle;
+  if (!(nom in CLES) || typeof d.valeur !== "string") return refus(400, "demande", "Demande incomplète.");
+  const v = d.valeur.trim();
+  if (nom === "FORGE_ADMIN_EMAIL" ? !estAdresse(v) : (v.length < 16 || v.length > 500 || /\s/.test(v))) {
+    return refus(422, "valeur", nom === "FORGE_ADMIN_EMAIL" ? "Cette adresse e-mail n'est pas correcte." : "Cette clé n'a pas la bonne forme.");
+  }
+  const ancienne = s.adminEmail;
+  await s.base.definirCle(nom, v);
+  s.oublierCles?.();
+  // Changer l'adresse de la console prévient l'ancienne adresse.
+  if (nom === "FORGE_ADMIN_EMAIL" && ancienne && ancienne !== v) {
+    await envoyerCourriel(s, ancienne, C.alerteAdresse(v));
+  }
+  return reponse(200, { message: `${CLES[nom]} enregistrée (se termine par ${v.slice(-4)}).` });
 }
 
 async function adminIa(d: Record<string, unknown>, s: Serveur): Promise<Response> {
