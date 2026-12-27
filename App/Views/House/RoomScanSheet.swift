@@ -130,6 +130,7 @@ struct RoomCaptureRepresentable: UIViewRepresentable {
         if !coordinator.stopped { view.captureSession.stop() }
     }
 
+    @objc(ForgeRoomCaptureCoordinator)
     final class Coordinator: NSObject, RoomCaptureViewDelegate {
         let level: Int
         let onResult: (RoomScanResult) -> Void
