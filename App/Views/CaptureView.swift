@@ -41,7 +41,7 @@ struct CaptureView: View {
             progress(0)
         case .done(let url):
             ContentUnavailableView {
-                Label("Pièce scannée", systemImage: "checkmark.seal.fill")
+                Label("Objet scanné", systemImage: "checkmark.seal.fill")
             } description: {
                 Text("Le modèle 3D est prêt, à l'échelle réelle.")
             } actions: {
@@ -100,9 +100,9 @@ struct CaptureView: View {
         if let f = capture.feedback { return f }
         switch capture.phase {
         case .preparing: return "Préparation de la caméra…"
-        case .ready: return mode == .body ? "Vise la personne ou l'animal, en entier" : "Pose la pièce sur une table dégagée et vise-la"
-        case .detecting: return mode == .body ? "Ajuste la boîte autour du sujet, puis valide" : "Ajuste la boîte autour de la pièce, puis valide"
-        case .capturing: return mode == .body ? "Tourne lentement autour, le sujet ne bouge pas" : "Tourne lentement autour de la pièce"
+        case .ready: return mode == .body ? "Vise la personne ou l'animal, en entier" : "Pose l'objet sur une table dégagée et vise-le"
+        case .detecting: return mode == .body ? "Ajuste la boîte autour du sujet, puis valide" : "Ajuste la boîte autour de l'objet, puis valide"
+        case .capturing: return mode == .body ? "Tourne lentement autour, le sujet ne bouge pas" : "Tourne lentement autour de l'objet"
         default: return "…"
         }
     }
@@ -110,14 +110,14 @@ struct CaptureView: View {
     @ViewBuilder private var controls: some View {
         switch capture.phase {
         case .ready:
-            PrimaryButton("Détecter la pièce", systemImage: "viewfinder") { capture.advance() }
+            PrimaryButton("Détecter l'objet", systemImage: "viewfinder") { capture.advance() }
         case .detecting:
             PrimaryButton("Commencer le tour", systemImage: "record.circle") { capture.advance() }
         case .capturing:
             GlassButton("Terminer maintenant", systemImage: "stop.circle") { capture.finish() }
         case .preparing:
             // Si l'état « prêt » n'est pas arrivé, on laisse quand même lancer la détection.
-            PrimaryButton("Détecter la pièce", systemImage: "viewfinder") { capture.forceDetect() }
+            PrimaryButton("Détecter l'objet", systemImage: "viewfinder") { capture.forceDetect() }
         default:
             EmptyView()
         }
@@ -131,9 +131,9 @@ struct CaptureView: View {
                 Text("Fais un deuxième tour un peu plus bas pour bien voir les jambes et le dessous des bras.")
                     .foregroundStyle(.secondary)
             } else {
-                Text("Pour une pièce complète, retourne-la pour scanner le dessous. Trois tours suffisent en général.")
+                Text("Pour un objet complet, retourne-le pour scanner le dessous. Trois tours suffisent en général.")
                     .foregroundStyle(.secondary)
-                PrimaryButton("J'ai retourné la pièce", systemImage: "arrow.triangle.2.circlepath") { capture.flipped() }
+                PrimaryButton("J'ai retourné l'objet", systemImage: "arrow.triangle.2.circlepath") { capture.flipped() }
             }
             GlassButton("Encore un tour sans retourner", systemImage: "arrow.clockwise") { capture.anotherPass() }
             GlassButton("Terminer et créer le modèle 3D", systemImage: "cube") { capture.finish() }

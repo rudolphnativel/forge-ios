@@ -266,25 +266,28 @@ public final class EdgeScanner {
     }
 
     /// Reçoit les erreurs et interruptions de la session ARKit.
-    final class SessionWatcher: NSObject, ARSessionDelegate {
-        let report: @MainActor (String?) -> Void
+    final class SessionWatcher: NSObject, ARSessionDelegate, @unchecked Sendable {
+        let report: @MainActor @Sendable (String?) -> Void
 
-        init(report: @escaping @MainActor (String?) -> Void) { self.report = report }
+        init(report: @escaping @MainActor @Sendable (String?) -> Void) { self.report = report }
 
         nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
             let text = error.localizedDescription
             ForgeLog.write("Combler : erreur ARKit : \(text)")
-            Task { @MainActor in self.report("La caméra s'est arrêtée : \(text)") }
+            let report = self.report
+            Task { @MainActor in report("La caméra s'est arrêtée : \(text)") }
         }
 
         nonisolated func sessionWasInterrupted(_ session: ARSession) {
             ForgeLog.write("Combler : session interrompue")
-            Task { @MainActor in self.report("Caméra interrompue. Reviens sur Forge.") }
+            let report = self.report
+            Task { @MainActor in report("Caméra interrompue. Reviens sur Forge.") }
         }
 
         nonisolated func sessionInterruptionEnded(_ session: ARSession) {
             ForgeLog.write("Combler : fin d'interruption")
-            Task { @MainActor in self.report(nil) }
+            let report = self.report
+            Task { @MainActor in report(nil) }
         }
     }
 
