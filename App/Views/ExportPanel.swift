@@ -275,6 +275,19 @@ struct ProjectDetailView: View {
                         if project.canAdjustFit {
                             PrimaryButton("Ça rentre ?", systemImage: "hand.point.up.left") { showFit = true }
                         }
+                        if project.mode != .house {
+                            // Création libre (F-55) : rouvrir la pièce pour la retoucher, ou partir d'elle.
+                            NavigationLink {
+                                CreateView(path: .constant(NavigationPath()), project: project.freePart != nil ? project : nil,
+                                           initialStart: project.freePart == nil ? FreeStart(name: project.name, mesh: mesh, contour: project.contour) : nil)
+                            } label: {
+                                Label(project.freePart != nil ? "Retravailler la pièce" : "Créer à partir de cette pièce", systemImage: "wand.and.stars")
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(14)
+                                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                            }
+                            .buttonStyle(.plain)
+                        }
                         if project.versions.count > 1 {
                             Text("Versions").font(.headline)
                             ForEach(project.versions.reversed()) { v in
