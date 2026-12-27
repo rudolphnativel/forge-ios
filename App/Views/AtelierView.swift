@@ -22,11 +22,16 @@ struct AtelierView: View {
     @State private var showCorrection = false
     @State private var saved = false
     @State private var showAR = false
+    /// Vrai si au moins une cote vient du pied à coulisse (saisie manuelle ou correction).
+    @State private var measured: Bool
+    @State private var showPlan = false
+    @State private var showLifeSize = false
 
     init(source: AtelierSource, path: Binding<NavigationPath>) {
         self.source = source
         self._path = path
         self._contour = State(initialValue: source.contour)
+        self._measured = State(initialValue: source.planarityError == nil)
         // Jeu de départ : celui appris dans Mon atelier pour la matière choisie (F-16).
         var start = source.initialSettings
         if start == PlugSettings() {
@@ -128,15 +133,19 @@ struct AtelierView: View {
             }
         }
         .fullScreenCover(isPresented: $showAR) { arPreview }
+        .sheet(isPresented: $showPlan) {
+            MeasurementPlanView(contour: contour) { c in contour = c; measured = true }
+        }
+        .sheet(isPresented: $showLifeSize) { LifeSizeView(contour: contour.offset(by: -settings.clearance)) }
         .sheet(isPresented: $showExport) {
-            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName)
+            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName, plugSnapFit: settings.snapFit)
                 .presentationDetents([.medium, .large])
         }
         .alert("Corriger la largeur du trou", isPresented: $showCorrection) {
             TextField("Largeur mesurée (mm)", value: $correctedWidth, format: .number)
                 .keyboardType(.decimalPad)
             Button("Appliquer") {
-                if let w = correctedWidth, w > 1 { contour = contour.scaled(toWidth: w) }
+                if let w = correctedWidth, w > 1 { contour = contour.scaled(toWidth: w); measured = true }
             }
             Button("Annuler", role: .cancel) {}
         } message: {
@@ -192,6 +201,15 @@ struct AtelierView: View {
                     MeasureBadge("×", value: contour.size.y)
                 }
             }
+            HStack(spacing: 8) {
+                ConfidenceBadge(confidence: confidence)
+                if confidence == .formOnly {
+                    Button("Mesure ici", systemImage: "ruler") { showPlan = true }
+                        .buttonStyle(.glassProminent).tint(Theme.accent)
+                }
+                Button("Taille réelle", systemImage: "rectangle.dashed") { showLifeSize = true }
+                    .buttonStyle(.glass)
+            }
             if let e = error {
                 Label(e, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
@@ -200,6 +218,11 @@ struct AtelierView: View {
                     .glassEffect(.regular, in: .rect(cornerRadius: 14))
             }
         }
+    }
+
+    private var confidence: ScanConfidence {
+        ScanAssessment.confidence(size: min(contour.size.x, contour.size.y),
+                                  planarityError: source.planarityError, measured: measured)
     }
 
     private func rebuild() {

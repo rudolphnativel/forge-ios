@@ -9,6 +9,9 @@ struct ExportPanel: View {
     let name: String
     /// Version multicolore de la pièce (un filament par couleur), si elle existe.
     var multiColor: MultiColorPart? = nil
+    /// Bouchon : `false` ou `true` (clipsé) pour joindre la fiche de réglages (F-20) ; `nil` sinon.
+    var plugSnapFit: Bool? = nil
+    @AppStorage("usagePiece") private var use: PartUse = .home
 
     enum Choice: Hashable, Identifiable {
         case plain(ExportFormat)
@@ -64,6 +67,25 @@ struct ExportPanel: View {
                                     .foregroundStyle(.secondary).monospacedDigit()
                             }
                         }
+                    }
+                }
+
+                if let snap = plugSnapFit {
+                    let sheet = PrintSheet.plug(use: use, snapFit: snap)
+                    Section {
+                        Picker("Où sera la pièce ?", selection: $use) {
+                            ForEach(PartUse.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                        LabeledContent("Matière conseillée", value: sheet.material)
+                        if use.discouraged.contains(Workshop.current.material.rawValue) {
+                            Label("Ta matière habituelle (\(Workshop.current.material.rawValue)) ne tiendra pas ici : prends du \(sheet.material).",
+                                  systemImage: "thermometer.sun.fill")
+                                .foregroundStyle(Theme.warning)
+                        }
+                        Text(sheet.text).font(.footnote).foregroundStyle(.secondary)
+                        ShareLink(item: sheet.text) { Label("Partager la fiche de réglages", systemImage: "doc.text") }
+                    } header: {
+                        Text("Matière et réglages")
                     }
                 }
 
@@ -229,12 +251,13 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.001.00"
+    static let trialVersion = "v0.002.00"
 }
 
 /// Réglages : apparence et informations.
 struct SettingsView: View {
     @AppStorage("apparence") private var appearance: Appearance = .light
+    @AppStorage("modeGarage") private var garage = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -243,6 +266,10 @@ struct SettingsView: View {
                 Picker("Apparence", selection: $appearance) {
                     ForEach(Appearance.allCases) { Text($0.label).tag($0) }
                 }
+                Toggle(isOn: $garage) {
+                    Label("Mode garage : gros textes et gros boutons", systemImage: "wrench.adjustable")
+                }
+                .tint(Theme.accent)
                 NavigationLink {
                     WorkshopView()
                 } label: {
