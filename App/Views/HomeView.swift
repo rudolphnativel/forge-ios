@@ -46,7 +46,7 @@ struct HomeView: View {
                         }
                         LazyVGrid(columns: columns, spacing: 14) {
                             ForEach(filtered) { project in
-                                NavigationLink(value: Route.project(project.persistentModelID)) {
+                                NavigationLink(value: project.mode == .house ? Route.house(project.persistentModelID) : Route.project(project.persistentModelID)) {
                                     ProjectCard(project: project)
                                 }
                                 .buttonStyle(.plain)
@@ -184,6 +184,7 @@ enum Route: Hashable {
     case bodyModel(URL)
     case sceneScan
     case addOn
+    case house(PersistentIdentifier?)
     case project(PersistentIdentifier)
 
     @MainActor @ViewBuilder
@@ -199,6 +200,7 @@ enum Route: Hashable {
         case .capturedModel(let mode, let url): ImportModelView(mode: mode, path: path, preloaded: url)
         case .bodySource: BodySourceView(path: path)
         case .addOn: AddOnView()
+        case .house(let id): HouseView(projectID: id)
         case .bodyModel(let url): BodyModelView(url: url)
         case .sceneScan: SceneScanView()
         case .project(let id): ProjectDetailView(id: id)

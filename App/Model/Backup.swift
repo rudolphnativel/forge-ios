@@ -17,6 +17,7 @@ struct ProjectArchive: Codable {
         var versionsData: Data?
         var material: String?
         var vehicle: String?
+        var buildingData: Data?
     }
 
     var format = 1
@@ -25,7 +26,7 @@ struct ProjectArchive: Codable {
 
     /// Personnes et décors (salles, maisons) : gardés seulement si l'utilisateur l'accepte.
     static func isPrivate(_ modeRaw: String) -> Bool {
-        modeRaw == WorkMode.body.rawValue || modeRaw == WorkMode.scene.rawValue
+        modeRaw == WorkMode.body.rawValue || modeRaw == WorkMode.scene.rawValue || modeRaw == WorkMode.house.rawValue
     }
 
     @MainActor init(projects: [Project], includePrivate: Bool) {
@@ -33,7 +34,8 @@ struct ProjectArchive: Codable {
             .filter { includePrivate || !Self.isPrivate($0.modeRaw) }
             .map { Entry(name: $0.name, modeRaw: $0.modeRaw, createdAt: $0.createdAt, summary: $0.summary,
                          meshData: $0.meshData, contourData: $0.contourData, smoothing: $0.smoothing,
-                         versionsData: $0.versionsData, material: $0.material, vehicle: $0.vehicle) }
+                         versionsData: $0.versionsData, material: $0.material, vehicle: $0.vehicle,
+                         buildingData: $0.buildingData) }
     }
 
     /// Remet les projets dans l'app ; un projet déjà présent (même nom, même date) n'est pas doublé.
@@ -49,6 +51,7 @@ struct ProjectArchive: Codable {
             p.versionsData = e.versionsData
             p.material = e.material
             p.vehicle = e.vehicle
+            p.buildingData = e.buildingData
             context.insert(p)
             added += 1
         }

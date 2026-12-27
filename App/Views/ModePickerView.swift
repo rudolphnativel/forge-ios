@@ -56,13 +56,15 @@ struct ModePickerView: View {
             path.append(LiDAR.isAvailable ? Route.sceneScan : Route.importModel(.copy))
         case .addOn:
             path.append(Route.addOn)
+        case .house:
+            path.append(Route.house(nil))
         }
     }
 }
 
 /// Les cinq envies de l'accueil.
 enum Intent: CaseIterable {
-    case missing, same, addOn, describe, leisure
+    case missing, same, addOn, describe, building, leisure
 
     var title: String {
         switch self {
@@ -70,6 +72,7 @@ enum Intent: CaseIterable {
         case .same: "Je veux le même"
         case .addOn: "Ajouter à un objet"
         case .describe: "Je décris une pièce"
+        case .building: "Bâtiment"
         case .leisure: "Loisirs"
         }
     }
@@ -80,6 +83,7 @@ enum Intent: CaseIterable {
         case .same: [.copy, .mirror]
         case .addOn: [.addOn]
         case .describe: [.create]
+        case .building: [.house]
         case .leisure: [.body, .scene]
         }
     }

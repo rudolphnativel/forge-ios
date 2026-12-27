@@ -13,6 +13,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
     case body      // Personne ou animal : figurine à imprimer ou personnage à animer
     case addOn     // Ajouter à un objet : bouchon de bouteille, pince de paquet, carénage
     case scene     // Décor : salle, garage ou objet scanné pour un jeu vidéo
+    case house     // Ma maison : relevé des salles, cotes, plans, maquette
 
     var id: String { rawValue }
 
@@ -30,6 +31,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .body: "Personne ou animal"
         case .addOn: "Ajouter à un objet"
         case .scene: "Décor pour jeu vidéo"
+        case .house: "Ma maison"
         }
     }
 
@@ -44,6 +46,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .body: "Tourne autour : une figurine à imprimer ou un personnage à animer"
         case .addOn: "Un bouchon pour ta bouteille, une pince pour ton paquet, un carénage pour ton robot"
         case .scene: "Scanne une salle ou un objet, exporte-le pour ton jeu"
+        case .house: "Relève tes salles, niveau par niveau : plans cotés, surfaces et maquette"
         }
     }
 
@@ -58,6 +61,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .body: "figure.stand"
         case .addOn: "plus.square.on.square"
         case .scene: "gamecontroller"
+        case .house: "house"
         }
     }
 }
@@ -95,6 +99,8 @@ final class Project {
     var material: String?
     /// Carnet du véhicule (F-26) : la voiture, la moto ou le client à qui appartient la pièce.
     var vehicle: String?
+    /// Maison (F-29) : salles, niveaux et cotes confirmées.
+    var buildingData: Data?
 
     init(name: String, mode: WorkMode, summary: String, mesh: Mesh) {
         self.name = name
@@ -115,6 +121,11 @@ final class Project {
     }
 
     var mode: WorkMode { WorkMode(rawValue: modeRaw) ?? .fill }
+
+    var building: Building? {
+        get { buildingData.flatMap { try? JSONDecoder().decode(Building.self, from: $0) } }
+        set { buildingData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
 
     var mesh: Mesh {
         (try? MeshImporter.mesh(from: meshData, fileExtension: "stl")) ?? Mesh()
