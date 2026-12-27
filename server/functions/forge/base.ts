@@ -45,7 +45,9 @@ export function base(url: string): Base {
       return (await sql`select * from forge.admin where id`)[0] as unknown as Admin;
     },
     async majAdmin(champs) {
-      if (Object.keys(champs).length) await sql`update forge.admin set ${sql(champs as Record<string, unknown>)} where id`;
+      const c: Record<string, unknown> = { ...champs };
+      if (c.passkeys) c.passkeys = sql.json(c.passkeys as never);
+      if (Object.keys(c).length) await sql`update forge.admin set ${sql(c)} where id`;
     },
     async noterConnexion(l) {
       await sql`insert into forge.admin_logins ${sql(l)}`;

@@ -65,6 +65,28 @@ async function appeler(action, corps = {}) {
   return json;
 }
 
+const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const deB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+const faceIdPossible = () => !!(window.PublicKeyCredential && navigator.credentials);
+
+/** Enregistre Face ID (clé d'accès) pour cet appareil. Il faut une session de console. */
+async function ajouterFaceId() {
+  if (!faceIdPossible()) throw new Error("Ce navigateur ne sait pas utiliser Face ID. Ouvre la console dans Safari sur l'iPhone.");
+  const o = await appeler("admin-faceid-options");
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: deB64u(o.defi),
+    rp: { id: o.rpId, name: "Forge" },
+    user: { id: new TextEncoder().encode("console-forge"), name: "Console Forge", displayName: "Console Forge" },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+    excludeCredentials: o.dejaEnregistrees.map((id) => ({ type: "public-key", id: deB64u(id) })),
+    attestation: "none", timeout: 60000,
+  } });
+  return (await appeler("admin-faceid-ajouter", {
+    attestationObject: b64u(cred.response.attestationObject), clientDataJSON: b64u(cred.response.clientDataJSON),
+  })).message;
+}
+
 function message(zone, texte, erreur = false) {
   zone.innerHTML = texte ? `<div class="message${erreur ? " erreur" : ""}">${e(texte)}</div>` : "";
 }
@@ -103,11 +125,13 @@ async function validerAdresse(jeton) {
 
 function activer(jeton) {
   formulaire(`<div class="carte"><h1>Active ta console</h1>
-    <p class="doux">Choisis un mot de passe d'au moins 12 caractères. Les Mots de passe de l'iPhone peuvent le créer et le garder pour toi.</p>
-    <form><label for="m">Mot de passe</label><input id="m" name="motDePasse" type="password" autocomplete="new-password" minlength="12" required>
+    <form><label for="p">Mot de passe provisoire (dans l'e-mail)</label><input id="p" name="provisoire" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <label for="m">Ton nouveau mot de passe (12 caractères au moins)</label>
+    <p class="doux">Les Mots de passe de l'iPhone peuvent le créer et le garder pour toi.</p>
+    <input id="m" name="motDePasse" type="password" autocomplete="new-password" minlength="12" required>
     <button type="submit">Continuer</button><div class="retour"></div></form></div>`,
     async (v) => {
-      const r = await appeler("admin-activer", { jeton, motDePasse: v.motDePasse });
+      const r = await appeler("admin-activer", { jeton, provisoire: v.provisoire.trim(), motDePasse: v.motDePasse });
       doubleAuthentification(r, v.motDePasse);
     });
 }
@@ -123,10 +147,24 @@ function doubleAuthentification(r, motDePasse) {
     <input id="c" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
     <button type="submit">Activer la console</button><div class="retour"></div></form></div>`,
     async (v, zone) => {
-      await appeler("admin-totp-confirmer", { motDePasse, code: v.code.trim() });
-      message(zone, "Console activée. Connecte-toi.");
-      setTimeout(connexion, 1500);
+      const r = await appeler("admin-totp-confirmer", { motDePasse, code: v.code.trim() });
+      session = r.session;
+      sessionStorage.setItem("forge-session", session);
+      proposerFaceId();
     });
+}
+
+function proposerFaceId() {
+  ecran.innerHTML = `<div class="carte"><h1>Console activée</h1>
+    <p>Dernière étape : Face ID. À chaque connexion, ton visage remplacera le code à 6 chiffres (le mot de passe reste demandé).</p>
+    <button id="fid" type="button">Ajouter Face ID</button>
+    <button id="plustard" class="second" type="button">Plus tard</button><div class="retour"></div></div>`;
+  const zone = ecran.querySelector(".retour");
+  document.getElementById("plustard").onclick = () => tableau();
+  document.getElementById("fid").onclick = async () => {
+    try { message(zone, await ajouterFaceId()); setTimeout(() => tableau(), 1500); }
+    catch (err) { message(zone, err.name === "NotAllowedError" ? "Face ID annulé." : err.message, true); }
+  };
 }
 
 function reinitialiser(jeton) {
@@ -154,17 +192,40 @@ async function connexion() {
       async (_, zone) => message(zone, (await appeler("admin-activation")).message));
     return;
   }
+  let faceId = { disponible: false };
+  try { faceId = await appeler("admin-faceid-defi"); } catch { /* pas de Face ID : code à 6 chiffres */ }
+  const avecFaceId = faceId.disponible && faceIdPossible();
+  const entrer = (r) => {
+    session = r.session;
+    sessionStorage.setItem("forge-session", session);
+    tableau(r.codesDeSecoursRestants);
+  };
   formulaire(`<div class="carte"><h1>Console Forge</h1>
     <form><label for="m">Mot de passe</label><input id="m" name="motDePasse" type="password" autocomplete="current-password" required>
-    <label for="c">Code à 6 chiffres, ou code de secours</label><input id="c" name="code" autocomplete="one-time-code" required>
-    <button type="submit">Entrer</button><div class="retour"></div></form>
+    ${avecFaceId ? `<button id="fid" type="button">Entrer avec Face ID</button><p class="doux" style="margin-top:18px">Ou avec un code :</p>` : ""}
+    <label for="c">Code à 6 chiffres, ou code de secours</label><input id="c" name="code" autocomplete="one-time-code" ${avecFaceId ? "" : "required"}>
+    <button type="submit" ${avecFaceId ? 'class="second"' : ""}>Entrer avec le code</button><div class="retour"></div></form>
     <button class="second" id="perdu" type="button">Mot de passe perdu</button></div>`,
     async (v) => {
-      const r = await appeler("admin-connexion", { motDePasse: v.motDePasse, code: v.code.trim() });
-      session = r.session;
-      sessionStorage.setItem("forge-session", session);
-      tableau(r.codesDeSecoursRestants);
+      if (!v.code.trim()) throw new Error("Tape le code à 6 chiffres, ou utilise Face ID.");
+      entrer(await appeler("admin-connexion", { motDePasse: v.motDePasse, code: v.code.trim() }));
     });
+  if (avecFaceId) document.getElementById("fid").onclick = async () => {
+    const zone = ecran.querySelector(".retour");
+    const motDePasse = document.getElementById("m").value;
+    if (!motDePasse) { message(zone, "Tape d'abord ton mot de passe.", true); return; }
+    try {
+      const d = await appeler("admin-faceid-defi");
+      const cred = await navigator.credentials.get({ publicKey: {
+        challenge: deB64u(d.defi), rpId: d.rpId, userVerification: "required", timeout: 60000,
+        allowCredentials: d.cles.map((id) => ({ type: "public-key", id: deB64u(id) })),
+      } });
+      entrer(await appeler("admin-connexion", { motDePasse, faceid: {
+        id: cred.id, clientDataJSON: b64u(cred.response.clientDataJSON),
+        authenticatorData: b64u(cred.response.authenticatorData), signature: b64u(cred.response.signature),
+      } }));
+    } catch (err) { message(zone, err.name === "NotAllowedError" ? "Face ID annulé." : err.message, true); }
+  };
   document.getElementById("perdu").onclick = async () => {
     const zone = ecran.querySelector(".retour");
     try { message(zone, (await appeler("admin-mot-de-passe-perdu")).message); } catch (err) { message(zone, err.message, true); }
@@ -205,9 +266,23 @@ async function tableau(codesRestants) {
     <label for="v">Valeur (JSON)</label><input id="v" name="valeur" placeholder='{"alerte_m2":140,"architecte_m2":150}' required>
     <label for="d">Vérifié le</label><input id="d" name="verifieLe" type="date">
     <button type="submit">Enregistrer le contenu</button><div class="retour"></div></form></div>
+  <div class="carte"><h2>Face ID</h2>
+    ${(t.faceId ?? []).length ? (t.faceId).map((k) => `<div class="compte ligne"><span>Appareil ajouté le ${e(new Date(k.cree).toLocaleDateString("fr-FR"))}</span>
+      <button class="second petit retirer" data-id="${e(k.id)}" type="button">Retirer</button></div>`).join("") : `<p class="doux">Aucun appareil : la connexion demande le code à 6 chiffres.</p>`}
+    <button id="ajoutfid" type="button">Ajouter Face ID sur cet appareil</button><div class="retour" id="retourfid"></div></div>
   <div class="carte"><h2>Dernières connexions</h2><table><tr><th>Quand</th><th>Résultat</th><th>Nouvel appareil</th></tr>
     ${(t.connexions ?? []).map((c) => `<tr><td>${e(new Date(c.at).toLocaleString("fr-FR"))}</td><td>${c.success ? "réussie" : "refusée"} (${e(c.method)})</td><td>${c.new_device ? "oui" : ""}</td></tr>`).join("")}</table></div>`;
 
+  document.getElementById("ajoutfid").onclick = async () => {
+    const zone = document.getElementById("retourfid");
+    try { message(zone, await ajouterFaceId()); setTimeout(() => tableau(), 1500); }
+    catch (err) { message(zone, err.name === "NotAllowedError" ? "Face ID annulé." : err.message, true); }
+  };
+  ecran.querySelectorAll(".retirer").forEach((b) => b.onclick = async () => {
+    if (!confirm("Retirer Face ID pour cet appareil ?")) return;
+    await appeler("admin-faceid-supprimer", { id: b.dataset.id });
+    tableau();
+  });
   const ia = document.getElementById("ia");
   ia.onsubmit = async (ev) => {
     ev.preventDefault();

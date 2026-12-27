@@ -7,6 +7,7 @@ import {
   aleatoire, codesDeSecours, empreinte, hacherMotDePasse, lireSession, motDePasseAcceptable,
   nouveauSecretTotp, signerSession, verifierMotDePasse, verifierTotp,
 } from "./securite.ts";
+import { type CleFaceId, verifierAssertion, verifierEnregistrement } from "./faceid.ts";
 
 export interface Compte {
   id: string;
@@ -29,6 +30,11 @@ export interface Admin {
   failed_attempts: number;
   locked_until: string | null;
   activated_at: string | null;
+  /** Mot de passe provisoire envoyé avec le lien d'activation (haché, 24 h, une fois). */
+  temp_password_hash: string | null;
+  /** Clés Face ID enregistrées (WebAuthn) et défi en cours « défi|expiration ». */
+  passkeys: CleFaceId[];
+  webauthn_challenge: string | null;
 }
 
 export interface ReglagesIa {
@@ -138,7 +144,14 @@ export async function traiter(requete: Request, s: Serveur): Promise<Response> {
       case "admin-connexion": return await adminConnexion(d, ip, agent, s);
       case "admin-mot-de-passe-perdu": return await adminMotDePassePerdu(s);
       case "admin-reinitialiser": return await adminReinitialiser(d, s);
-      case "admin-tableau": return await avecAdmin(autorisation, s, async () => reponse(200, await s.base.tableau()));
+      case "admin-faceid-defi": return await adminFaceIdDefi(s);
+      case "admin-faceid-options": return await avecAdmin(autorisation, s, () => adminFaceIdOptions(s));
+      case "admin-faceid-ajouter": return await avecAdmin(autorisation, s, () => adminFaceIdAjouter(d, s));
+      case "admin-faceid-supprimer": return await avecAdmin(autorisation, s, () => adminFaceIdSupprimer(d, s));
+      case "admin-tableau": return await avecAdmin(autorisation, s, async () => {
+        const a = await s.base.admin();
+        return reponse(200, { ...(await s.base.tableau()), faceId: (a.passkeys ?? []).map((k) => ({ id: k.id, cree: k.cree })) });
+      });
       case "admin-ia": return await avecAdmin(autorisation, s, () => adminIa(d, s));
       case "admin-comptes": return await avecAdmin(autorisation, s, async () => reponse(200, { comptes: (await s.base.comptes()).map((c) => profil(c)) }));
       case "admin-compte": return await avecAdmin(autorisation, s, () => adminCompte(d, s));
@@ -314,8 +327,10 @@ async function adminActivation(s: Serveur): Promise<Response> {
   if (a.activated_at) return refus(409, "deja_active", "La console est déjà activée. Utilise « Mot de passe perdu » si besoin.");
   if (s.adminEmail) {
     const jeton = aleatoire();
+    const provisoire = motDePasseProvisoire();
+    await s.base.majAdmin({ temp_password_hash: await hacherMotDePasse(provisoire) });
     await s.base.creerJeton("activation", null, true, await empreinte(jeton), new Date(maintenant(s) + JOUR));
-    await envoyerCourriel(s, s.adminEmail, C.activationConsole(`${s.console}#activation=${jeton}`));
+    await envoyerCourriel(s, s.adminEmail, C.activationConsole(`${s.console}#activation=${jeton}`, provisoire));
   }
   return reponse(200, { message: "Si l'adresse de la console est réglée, un lien d'activation vient de partir." });
 }
@@ -324,12 +339,17 @@ async function adminActivation(s: Serveur): Promise<Response> {
 async function adminActiver(d: Record<string, unknown>, s: Serveur): Promise<Response> {
   if (typeof d.jeton !== "string") return refus(400, "demande", "Demande incomplète.");
   if (!motDePasseAcceptable(d.motDePasse) || d.motDePasse.length < 12) return refus(422, "mot_de_passe", "Choisis un mot de passe d'au moins 12 caractères.");
+  const avant = await s.base.admin();
+  if (!(await verifierMotDePasse(String(d.provisoire ?? "").trim(), avant.temp_password_hash))) {
+    return refus(401, "provisoire", "Le mot de passe provisoire ne correspond pas. Recopie-le depuis l'e-mail.");
+  }
+  if (d.motDePasse === String(d.provisoire).trim()) return refus(422, "mot_de_passe", "Choisis un mot de passe différent du provisoire.");
   const qui = await s.base.prendreJeton("activation", await empreinte(d.jeton));
   if (qui !== "admin") return refus(410, "lien", "Ce lien a déjà servi ou a expiré. Demande-en un autre.");
   const secret = nouveauSecretTotp();
   const codes = codesDeSecours();
   await s.base.majAdmin({
-    password_hash: await hacherMotDePasse(d.motDePasse), totp_pending: secret,
+    password_hash: await hacherMotDePasse(d.motDePasse), totp_pending: secret, temp_password_hash: null,
     recovery_code_hashes: await Promise.all(codes.map((c) => empreinte(c))), failed_attempts: 0, locked_until: null,
   });
   const etiquette = encodeURIComponent("Forge console");
@@ -346,7 +366,9 @@ async function adminTotpConfirmer(d: Record<string, unknown>, s: Serveur): Promi
   if (!a.totp_pending || !(await verifierMotDePasse(String(d.motDePasse ?? ""), a.password_hash))) return refus(400, "etape", "Recommence l'activation.");
   if (!(await verifierTotp(a.totp_pending, d.code, maintenant(s)))) return refus(400, "code", "Ce code ne correspond pas. Vérifie l'heure de ton iPhone.");
   await s.base.majAdmin({ totp_secret: a.totp_pending, totp_pending: null, activated_at: new Date(maintenant(s)).toISOString() });
-  return reponse(200, { message: "Console activée. Connecte-toi." });
+  // Session courte pour enregistrer Face ID juste après.
+  const session = await signerSession({ sub: "admin", exp: maintenant(s) + SESSION_ADMIN }, await s.base.cleSession());
+  return reponse(200, { message: "Console activée.", session });
 }
 
 async function adminConnexion(d: Record<string, unknown>, ip: string, agent: string, s: Serveur): Promise<Response> {
@@ -361,8 +383,25 @@ async function adminConnexion(d: Record<string, unknown>, ip: string, agent: str
   if (bloque(a.locked_until, s)) return refus(429, "bloque", "Trop d'essais : réessaie dans 15 minutes.");
   const mdpOk = await verifierMotDePasse(String(d.motDePasse ?? ""), a.password_hash);
   let methode = "totp";
-  let secondOk = await verifierTotp(a.totp_secret, d.code, maintenant(s));
+  let secondOk = false;
   let codesRestants = a.recovery_code_hashes;
+  let cles: CleFaceId[] | null = null;
+  if (d.faceid && typeof d.faceid === "object") {
+    methode = "faceid";
+    const f = d.faceid as Record<string, string>;
+    const [defi, exp] = (a.webauthn_challenge ?? "").split("|");
+    await s.base.majAdmin({ webauthn_challenge: null });
+    const cle = (a.passkeys ?? []).find((k) => k.id === f.id);
+    if (cle && defi && Number(exp) > maintenant(s)) {
+      try {
+        const compteur = await verifierAssertion(f as never, cle, defi, origineConsole(s), rpConsole(s));
+        cles = a.passkeys.map((k) => k.id === cle.id ? { ...k, compteur } : k);
+        secondOk = true;
+      } catch { secondOk = false; }
+    }
+  } else {
+    secondOk = await verifierTotp(a.totp_secret, d.code, maintenant(s));
+  }
   if (!secondOk && typeof d.code === "string" && /^[0-9a-f]{4}-[0-9a-f]{4}$/i.test(d.code.trim())) {
     const h = await empreinte(d.code.trim().toLowerCase());
     if (a.recovery_code_hashes.includes(h)) { secondOk = true; methode = "secours"; codesRestants = a.recovery_code_hashes.filter((x) => x !== h); }
@@ -373,7 +412,7 @@ async function adminConnexion(d: Record<string, unknown>, ip: string, agent: str
     await noter(false, methode);
     return refus(401, "identifiants", "Mot de passe ou code incorrect.");
   }
-  await s.base.majAdmin({ failed_attempts: 0, locked_until: null, recovery_code_hashes: codesRestants });
+  await s.base.majAdmin({ failed_attempts: 0, locked_until: null, recovery_code_hashes: codesRestants, ...(cles && { passkeys: cles }) });
   if (await noter(true, methode) && s.adminEmail) {
     const quand = new Date(maintenant(s)).toLocaleString("fr-FR", { timeZone: "Europe/Paris" });
     const travail = envoyerCourriel(s, s.adminEmail, C.alerteConnexion(quand, agent || "appareil inconnu"));
@@ -408,6 +447,64 @@ async function adminReinitialiser(d: Record<string, unknown>, s: Serveur): Promi
   if ((await s.base.prendreJeton("mot_de_passe", await empreinte(d.jeton))) !== "admin") return refus(410, "lien", "Ce lien a déjà servi ou a expiré.");
   await s.base.majAdmin({ password_hash: await hacherMotDePasse(d.motDePasse), recovery_code_hashes: codes, failed_attempts: 0, locked_until: null });
   return reponse(200, { message: "Mot de passe changé. Connecte-toi." });
+}
+
+// MARK: Face ID (clés d'accès WebAuthn)
+
+const DEFI_DUREE = 5 * 60 * 1000;
+const origineConsole = (s: Serveur) => new URL(s.console).origin;
+const rpConsole = (s: Serveur) => new URL(s.console).hostname;
+
+async function nouveauDefi(s: Serveur): Promise<string> {
+  const defi = b64uAleatoire();
+  await s.base.majAdmin({ webauthn_challenge: `${defi}|${maintenant(s) + DEFI_DUREE}` });
+  return defi;
+}
+
+function b64uAleatoire(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Défi de connexion : public, il ne donne rien sans le mot de passe et Face ID. */
+async function adminFaceIdDefi(s: Serveur): Promise<Response> {
+  const a = await s.base.admin();
+  if (!a.activated_at || !(a.passkeys ?? []).length) return reponse(200, { disponible: false });
+  return reponse(200, { disponible: true, defi: await nouveauDefi(s), rpId: rpConsole(s), cles: a.passkeys.map((k) => k.id) });
+}
+
+async function adminFaceIdOptions(s: Serveur): Promise<Response> {
+  const a = await s.base.admin();
+  return reponse(200, { defi: await nouveauDefi(s), rpId: rpConsole(s), dejaEnregistrees: (a.passkeys ?? []).map((k) => k.id) });
+}
+
+async function adminFaceIdAjouter(d: Record<string, unknown>, s: Serveur): Promise<Response> {
+  const a = await s.base.admin();
+  const [defi, exp] = (a.webauthn_challenge ?? "").split("|");
+  await s.base.majAdmin({ webauthn_challenge: null });
+  if (!defi || Number(exp) < maintenant(s)) return refus(400, "defi", "Recommence l'ajout de Face ID.");
+  if (typeof d.attestationObject !== "string" || typeof d.clientDataJSON !== "string") return refus(400, "demande", "Demande incomplète.");
+  try {
+    const cle = await verifierEnregistrement({ attestationObject: d.attestationObject, clientDataJSON: d.clientDataJSON },
+      defi, origineConsole(s), rpConsole(s), maintenant(s));
+    const cles = [...(a.passkeys ?? []).filter((k) => k.id !== cle.id), cle].slice(-5);
+    await s.base.majAdmin({ passkeys: cles });
+    return reponse(200, { message: "Face ID est prêt : la prochaine fois, ton visage remplace le code à 6 chiffres." });
+  } catch {
+    return refus(400, "faceid", "Face ID n'a pas pu être ajouté. Réessaie depuis Safari sur l'iPhone.");
+  }
+}
+
+async function adminFaceIdSupprimer(d: Record<string, unknown>, s: Serveur): Promise<Response> {
+  const a = await s.base.admin();
+  await s.base.majAdmin({ passkeys: (a.passkeys ?? []).filter((k) => k.id !== d.id) });
+  return reponse(200, { message: "Appareil retiré." });
+}
+
+/** Mot de passe provisoire lisible : 4 groupes de 4, sans caractères qui se confondent. */
+function motDePasseProvisoire(): string {
+  const alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const o = crypto.getRandomValues(new Uint8Array(16));
+  return [...o].map((x) => alphabet[x % alphabet.length]).join("").match(/.{4}/g)!.join("-");
 }
 
 async function avecAdmin(autorisation: string | null, s: Serveur, f: () => Promise<Response>): Promise<Response> {

@@ -64,13 +64,14 @@ export const compteSupprime = () =>
     notes: ["Tu peux recréer un compte quand tu veux."],
   });
 
-export const activationConsole = (lien: string) =>
+export const activationConsole = (lien: string, provisoire: string) =>
   composer({
     sujet: "Active ta console Forge",
     titre: "Ta console t'attend",
-    intro: "Touche le bouton pour choisir ton mot de passe et régler la double authentification.",
+    intro: "Voici ton mot de passe provisoire. Touche le bouton, tape-le, puis choisis ton vrai mot de passe, le code à 6 chiffres et Face ID.",
+    code: provisoire,
     bouton: { texte: "Activer la console", lien },
-    notes: ["Le lien sert une fois et expire dans 24 heures.", "Tu n'as rien demandé ? Ignore ce message, rien ne change."],
+    notes: ["Le lien et le mot de passe provisoire servent une fois et expirent dans 24 heures.", "Tu n'as rien demandé ? Ignore ce message, rien ne change."],
   });
 
 export const reinitialisationConsole = (lien: string) =>
