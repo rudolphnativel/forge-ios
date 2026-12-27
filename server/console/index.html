@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#f6f3ee">
+<title>Forge</title>
+<style>
+  :root { --accent:#e8772e; --fond:#f6f3ee; --carte:#ffffff; --encre:#2a2622; --doux:#6b635a; --trait:#e6ddd0; --rouge:#c0392b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:var(--fond); color:var(--encre); }
+  main { max-width:720px; margin:0 auto; padding:24px 16px calc(32px + env(safe-area-inset-bottom)); }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:20px; }
+  .marque { font-weight:800; font-size:22px; color:var(--accent); }
+  h1 { font-size:28px; line-height:1.2; margin:0 0 12px; }
+  h2 { font-size:20px; margin:0 0 12px; }
+  .carte { background:var(--carte); border:1px solid var(--trait); border-radius:24px; padding:20px; margin-bottom:16px; }
+  label { display:block; font-weight:600; margin:14px 0 6px; }
+  input, select { width:100%; font:inherit; padding:14px; border-radius:14px; border:1px solid var(--trait); background:#fff; }
+  button { font:inherit; font-weight:700; min-height:56px; width:100%; border:0; border-radius:16px; background:var(--accent); color:#fff; margin-top:18px; cursor:pointer; }
+  button.second { background:transparent; color:var(--accent); border:1px solid var(--accent); min-height:48px; }
+  button.petit { width:auto; min-height:44px; padding:0 16px; margin:0; }
+  .doux { color:var(--doux); font-size:15px; }
+  .message { padding:12px 14px; border-radius:14px; background:#fdf0e6; margin-top:14px; }
+  .message.erreur { background:#fbe9e7; color:var(--rouge); }
+  .chiffres { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .chiffre { background:var(--fond); border-radius:18px; padding:14px; }
+  .chiffre b { display:block; font-size:28px; }
+  .codes { font:600 18px/1.8 Menlo,Consolas,monospace; columns:2; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  td, th { text-align:left; padding:10px 6px; border-bottom:1px solid var(--trait); vertical-align:top; }
+  .ligne { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .cache { display:none; }
+  code { word-break:break-all; }
+  .compte { padding:12px 0; border-bottom:1px solid var(--trait); }
+  .compte select { width:auto; min-width:130px; padding:10px; }
+  .contenu { padding:10px 0; border-bottom:1px solid var(--trait); }
+  a { color:var(--accent); }
+  footer { margin-top:24px; font-size:14px; color:var(--doux); text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <header><span class="marque">Forge</span><button id="sortir" class="second petit cache" type="button">Se déconnecter</button></header>
+  <div id="ecran"></div>
+  <footer><a href="confidentialite.html">Confidentialité</a> · <a href="conditions.html">Conditions</a> · <a href="contact.html">Contact</a></footer>
+</main>
+<script>
+"use strict";
+const SERVICE = "https://ylopvewzwierhiwjuwsz.supabase.co/functions/v1/forge";
+const ecran = document.getElementById("ecran");
+const e = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]);
+let session = sessionStorage.getItem("forge-session");
+
+async function appeler(action, corps = {}) {
+  const rep = await fetch(SERVICE, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(session && { authorization: `Bearer ${session}` }) },
+    body: JSON.stringify({ action, ...corps }),
+  });
+  const json = await rep.json().catch(() => ({ message: "Réponse illisible." }));
+  if (rep.status === 401 && session && action.startsWith("admin-") && action !== "admin-connexion") { sortir(); }
+  if (!rep.ok) throw new Error(json.message || "Erreur");
+  return json;
+}
+
+const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const deB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+const faceIdPossible = () => !!(window.PublicKeyCredential && navigator.credentials);
+
+/** Enregistre Face ID (clé d'accès) pour cet appareil. Il faut une session de console. */
+async function ajouterFaceId() {
+  if (!faceIdPossible()) throw new Error("Ce navigateur ne sait pas utiliser Face ID. Ouvre la console dans Safari sur l'iPhone.");
+  const o = await appeler("admin-faceid-options");
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: deB64u(o.defi),
+    rp: { id: o.rpId, name: "Forge" },
+    user: { id: new TextEncoder().encode("console-forge"), name: "Console Forge", displayName: "Console Forge" },
+    pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+    excludeCredentials: o.dejaEnregistrees.map((id) => ({ type: "public-key", id: deB64u(id) })),
+    attestation: "none", timeout: 60000,
+  } });
+  return (await appeler("admin-faceid-ajouter", {
+    attestationObject: b64u(cred.response.attestationObject), clientDataJSON: b64u(cred.response.clientDataJSON),
+  })).message;
+}
+
+function message(zone, texte, erreur = false) {
+  zone.innerHTML = texte ? `<div class="message${erreur ? " erreur" : ""}">${e(texte)}</div>` : "";
+}
+
+function formulaire(html, envoi) {
+  ecran.innerHTML = html;
+  const f = ecran.querySelector("form");
+  const zone = ecran.querySelector(".retour");
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const bouton = f.querySelector("button[type=submit]");
+    bouton.disabled = true;
+    message(zone, "");
+    try { await envoi(Object.fromEntries(new FormData(f)), zone); }
+    catch (err) { message(zone, err.message, true); }
+    finally { bouton.disabled = false; }
+  });
+}
+
+function sortir() {
+  session = null;
+  sessionStorage.removeItem("forge-session");
+  document.getElementById("sortir").classList.add("cache");
+  connexion();
+}
+document.getElementById("sortir").onclick = sortir;
+
+// MARK: Liens reçus par e-mail
+
+async function validerAdresse(jeton) {
+  ecran.innerHTML = `<div class="carte"><h1>Validation…</h1><div class="retour"></div></div>`;
+  const zone = ecran.querySelector(".retour");
+  try { const r = await appeler("compte-valider", { jeton }); ecran.innerHTML = `<div class="carte"><h1>Adresse validée</h1><p>${e(r.message)}</p></div>`; }
+  catch (err) { message(zone, err.message, true); }
+}
+
+function activer(jeton) {
+  formulaire(`<div class="carte"><h1>Active ta console</h1>
+    <form><label for="p">Mot de passe provisoire (dans l'e-mail)</label><input id="p" name="provisoire" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <label for="m">Ton nouveau mot de passe (12 caractères au moins)</label>
+    <p class="doux">Les Mots de passe de l'iPhone peuvent le créer et le garder pour toi.</p>
+    <input id="m" name="motDePasse" type="password" autocomplete="new-password" minlength="12" required>
+    <button type="submit">Continuer</button><div class="retour"></div></form></div>`,
+    async (v) => {
+      const r = await appeler("admin-activer", { jeton, provisoire: v.provisoire.trim(), motDePasse: v.motDePasse });
+      doubleAuthentification(r, v.motDePasse);
+    });
+}
+
+function doubleAuthentification(r, motDePasse) {
+  formulaire(`<div class="carte"><h1>Double authentification</h1>
+    <p>1. Touche le bouton : l'iPhone propose d'ajouter un code de validation à tes Mots de passe.</p>
+    <p><a href="${e(r.totp)}"><b>Ajouter le code à mon iPhone</b></a></p>
+    <p class="doux">Sur un ordinateur, copie cette clé dans ton app d'authentification : <code>${e(r.secret)}</code></p>
+    <p>2. Garde ces codes de secours en lieu sûr. Chacun sert une fois si tu perds ton téléphone. Ils ne seront plus jamais affichés.</p>
+    <div class="codes">${r.codesDeSecours.map(e).join("<br>")}</div>
+    <form><label for="c">3. Tape le code à 6 chiffres affiché</label>
+    <input id="c" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
+    <button type="submit">Activer la console</button><div class="retour"></div></form></div>`,
+    async (v, zone) => {
+      const r = await appeler("admin-totp-confirmer", { motDePasse, code: v.code.trim() });
+      session = r.session;
+      sessionStorage.setItem("forge-session", session);
+      proposerFaceId();
+    });
+}
+
+function proposerFaceId() {
+  ecran.innerHTML = `<div class="carte"><h1>Console activée</h1>
+    <p>Dernière étape : Face ID. À chaque connexion, ton visage remplacera le code à 6 chiffres (le mot de passe reste demandé).</p>
+    <button id="fid" type="button">Ajouter Face ID</button>
+    <button id="plustard" class="second" type="button">Plus tard</button><div class="retour"></div></div>`;
+  const zone = ecran.querySelector(".retour");
+  document.getElementById("plustard").onclick = () => tableau();
+  document.getElementById("fid").onclick = async () => {
+    try { message(zone, await ajouterFaceId()); setTimeout(() => tableau(), 1500); }
+    catch (err) { message(zone, err.name === "NotAllowedError" ? "Face ID annulé." : err.message, true); }
+  };
+}
+
+function reinitialiser(jeton) {
+  formulaire(`<div class="carte"><h1>Nouveau mot de passe</h1>
+    <form><label for="m">Nouveau mot de passe (12 caractères au moins)</label><input id="m" name="motDePasse" type="password" autocomplete="new-password" minlength="12" required>
+    <label for="c">Code à 6 chiffres, ou code de secours</label><input id="c" name="code" autocomplete="one-time-code" required>
+    <button type="submit">Changer le mot de passe</button><div class="retour"></div></form></div>`,
+    async (v, zone) => {
+      const r = await appeler("admin-reinitialiser", { jeton, motDePasse: v.motDePasse, code: v.code.trim() });
+      message(zone, r.message);
+      setTimeout(connexion, 1500);
+    });
+}
+
+// MARK: Connexion
+
+async function connexion() {
+  history.replaceState(null, "", location.pathname);
+  let active = true;
+  try { active = (await appeler("admin-etat")).active; } catch { /* service injoignable : on montre quand même la connexion */ }
+  if (!active) {
+    formulaire(`<div class="carte"><h1>Console Forge</h1>
+      <p>La console n'est pas encore activée. Un lien d'activation part vers l'adresse de la console.</p>
+      <form><button type="submit">Recevoir le lien d'activation</button><div class="retour"></div></form></div>`,
+      async (_, zone) => message(zone, (await appeler("admin-activation")).message));
+    return;
+  }
+  let faceId = { disponible: false };
+  try { faceId = await appeler("admin-faceid-defi"); } catch { /* pas de Face ID : code à 6 chiffres */ }
+  const avecFaceId = faceId.disponible && faceIdPossible();
+  const entrer = (r) => {
+    session = r.session;
+    sessionStorage.setItem("forge-session", session);
+    tableau(r.codesDeSecoursRestants);
+  };
+  formulaire(`<div class="carte"><h1>Console Forge</h1>
+    <form><label for="m">Mot de passe</label><input id="m" name="motDePasse" type="password" autocomplete="current-password" required>
+    ${avecFaceId ? `<button id="fid" type="button">Entrer avec Face ID</button><p class="doux" style="margin-top:18px">Ou avec un code :</p>` : ""}
+    <label for="c">Code à 6 chiffres, ou code de secours</label><input id="c" name="code" autocomplete="one-time-code" ${avecFaceId ? "" : "required"}>
+    <button type="submit" ${avecFaceId ? 'class="second"' : ""}>Entrer avec le code</button><div class="retour"></div></form>
+    <button class="second" id="perdu" type="button">Mot de passe perdu</button></div>`,
+    async (v) => {
+      if (!v.code.trim()) throw new Error("Tape le code à 6 chiffres, ou utilise Face ID.");
+      entrer(await appeler("admin-connexion", { motDePasse: v.motDePasse, code: v.code.trim() }));
+    });
+  if (avecFaceId) document.getElementById("fid").onclick = async () => {
+    const zone = ecran.querySelector(".retour");
+    const motDePasse = document.getElementById("m").value;
+    if (!motDePasse) { message(zone, "Tape d'abord ton mot de passe.", true); return; }
+    try {
+      const d = await appeler("admin-faceid-defi");
+      const cred = await navigator.credentials.get({ publicKey: {
+        challenge: deB64u(d.defi), rpId: d.rpId, userVerification: "required", timeout: 60000,
+        allowCredentials: d.cles.map((id) => ({ type: "public-key", id: deB64u(id) })),
+      } });
+      entrer(await appeler("admin-connexion", { motDePasse, faceid: {
+        id: cred.id, clientDataJSON: b64u(cred.response.clientDataJSON),
+        authenticatorData: b64u(cred.response.authenticatorData), signature: b64u(cred.response.signature),
+      } }));
+    } catch (err) { message(zone, err.name === "NotAllowedError" ? "Face ID annulé." : err.message, true); }
+  };
+  document.getElementById("perdu").onclick = async () => {
+    const zone = ecran.querySelector(".retour");
+    try { message(zone, (await appeler("admin-mot-de-passe-perdu")).message); } catch (err) { message(zone, err.message, true); }
+  };
+}
+
+// MARK: Tableau de bord (F-47)
+
+const euros = (n) => `${Number(n ?? 0).toFixed(2).replace(".", ",")} €`;
+
+async function tableau(codesRestants) {
+  document.getElementById("sortir").classList.remove("cache");
+  ecran.innerHTML = `<div class="carte"><h1>Chargement…</h1></div>`;
+  let t;
+  try { t = await appeler("admin-tableau"); } catch (err) { ecran.innerHTML = `<div class="carte"><div class="message erreur">${e(err.message)}</div></div>`; return; }
+  const r = t.reglagesIa;
+  const alertes = [];
+  if (r.emergency_off) alertes.push("L'IA en ligne est coupée (interrupteur d'urgence).");
+  if (t.depenseMois >= r.monthly_budget_eur) alertes.push("Budget d'IA du mois atteint : l'IA en ligne est en pause.");
+  if (codesRestants !== undefined && codesRestants < 3) alertes.push(`Il te reste ${codesRestants} code(s) de secours.`);
+  ecran.innerHTML = `
+  ${alertes.length ? `<div class="carte">${alertes.map((a) => `<div class="message erreur">${e(a)}</div>`).join("")}</div>` : ""}
+  <div class="carte"><h1>Ce mois-ci</h1><div class="chiffres">
+    <div class="chiffre"><b>${t.tauxPile === null ? "–" : Math.round(t.tauxPile * 100) + " %"}</b>pièces « pile » (30 j, ${e(t.essaisAjustement)} retours)</div>
+    <div class="chiffre"><b>${euros(t.depenseMois)}</b>dépense d'IA sur ${euros(r.monthly_budget_eur)}</div>
+    <div class="chiffre"><b>${e(t.comptes)}</b>comptes, dont ${e(t.valides)} validés</div>
+    <div class="chiffre"><b>${e(t.abonnes)}</b>abonnés</div>
+  </div><p class="doux">Les ventes passeront par l'App Store : ici, seulement le suivi.</p></div>
+  <div class="carte"><h2>IA en ligne</h2><form id="ia">
+    <label for="b">Budget du mois (€)</label><input id="b" name="budget" type="number" min="0" step="1" value="${e(r.monthly_budget_eur)}">
+    <label for="p">Demandes par compte et par jour</label><input id="p" name="plafondJour" type="number" min="0" value="${e(r.per_account_daily_cap)}">
+    <label class="ligne"><input name="coupure" type="checkbox" style="width:auto" ${r.emergency_off ? "checked" : ""}> Couper l'IA en ligne tout de suite</label>
+    <button type="submit">Enregistrer</button><div class="retour"></div></form>
+    <p class="doux">La clé DeepSeek se change dans Supabase › Edge Functions › Secrets (FORGE_DEEPSEEK_KEY). Elle n'est jamais affichée ici.</p></div>
+  <div class="carte"><h2>Comptes</h2><div id="comptes" class="doux">Chargement…</div></div>
+  <div class="carte"><h2>Contenus envoyés à l'app</h2><div id="contenus" class="doux">Chargement…</div>
+    <form id="contenu"><label for="k">Clé</label><input id="k" name="cle" placeholder="seuils_batiment" required>
+    <label for="v">Valeur (JSON)</label><input id="v" name="valeur" placeholder='{"alerte_m2":140,"architecte_m2":150}' required>
+    <label for="d">Vérifié le</label><input id="d" name="verifieLe" type="date">
+    <button type="submit">Enregistrer le contenu</button><div class="retour"></div></form></div>
+  <div class="carte"><h2>Face ID</h2>
+    ${(t.faceId ?? []).length ? (t.faceId).map((k) => `<div class="compte ligne"><span>Appareil ajouté le ${e(new Date(k.cree).toLocaleDateString("fr-FR"))}</span>
+      <button class="second petit retirer" data-id="${e(k.id)}" type="button">Retirer</button></div>`).join("") : `<p class="doux">Aucun appareil : la connexion demande le code à 6 chiffres.</p>`}
+    <button id="ajoutfid" type="button">Ajouter Face ID sur cet appareil</button><div class="retour" id="retourfid"></div></div>
+  <div class="carte"><h2>Dernières connexions</h2><table><tr><th>Quand</th><th>Résultat</th><th>Nouvel appareil</th></tr>
+    ${(t.connexions ?? []).map((c) => `<tr><td>${e(new Date(c.at).toLocaleString("fr-FR"))}</td><td>${c.success ? "réussie" : "refusée"} (${e(c.method)})</td><td>${c.new_device ? "oui" : ""}</td></tr>`).join("")}</table></div>`;
+
+  document.getElementById("ajoutfid").onclick = async () => {
+    const zone = document.getElementById("retourfid");
+    try { message(zone, await ajouterFaceId()); setTimeout(() => tableau(), 1500); }
+    catch (err) { message(zone, err.name === "NotAllowedError" ? "Face ID annulé." : err.message, true); }
+  };
+  ecran.querySelectorAll(".retirer").forEach((b) => b.onclick = async () => {
+    if (!confirm("Retirer Face ID pour cet appareil ?")) return;
+    await appeler("admin-faceid-supprimer", { id: b.dataset.id });
+    tableau();
+  });
+  const ia = document.getElementById("ia");
+  ia.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const zone = ia.querySelector(".retour");
+    try {
+      await appeler("admin-ia", { budget: Number(ia.budget.value), plafondJour: Number(ia.plafondJour.value), coupure: ia.coupure.checked });
+      message(zone, "Réglages enregistrés.");
+    } catch (err) { message(zone, err.message, true); }
+  };
+  const contenu = document.getElementById("contenu");
+  contenu.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const zone = contenu.querySelector(".retour");
+    try {
+      const valeur = JSON.parse(contenu.valeur.value);
+      message(zone, (await appeler("admin-contenu", { cle: contenu.cle.value.trim(), valeur, verifieLe: contenu.verifieLe.value || null })).message);
+      chargerContenus();
+    } catch (err) { message(zone, err instanceof SyntaxError ? "La valeur n'est pas du JSON valide." : err.message, true); }
+  };
+  chargerComptes();
+  chargerContenus();
+}
+
+async function chargerContenus() {
+  const z = document.getElementById("contenus");
+  try {
+    const { contenus } = await appeler("contenus");
+    z.innerHTML = contenus.map((c) => `<div class="contenu"><b>${e(c.key)}</b> · ${c.verified_on ? "vérifié le " + e(c.verified_on) : "<span style='color:var(--rouge)'>à vérifier</span>"}<br><code>${e(JSON.stringify(c.value))}</code></div>`).join("");
+  } catch (err) { z.textContent = err.message; }
+}
+
+async function chargerComptes() {
+  const z = document.getElementById("comptes");
+  try {
+    const { comptes } = await appeler("admin-comptes");
+    if (!comptes.length) { z.textContent = "Aucun compte pour l'instant."; return; }
+    z.innerHTML = comptes.map((c) => `<div class="compte">
+      <b>${e(c.email)}</b><br><span class="doux">${c.valide ? "validé" : "non validé"}${c.bloque ? " · bloqué" : ""}</span>
+      <div class="ligne" style="margin-top:8px"><select data-id="${e(c.id)}" class="offre" aria-label="Offre">${["gratuit", "pro", "atelier"].map((o) => `<option value="${o}" ${o === c.offre ? "selected" : ""}>${o}</option>`).join("")}</select>
+      <button class="second petit bloquer" data-id="${e(c.id)}" data-bloque="${c.bloque}" type="button">${c.bloque ? "Débloquer" : "Bloquer"}</button>
+      <button class="second petit supprimer" data-id="${e(c.id)}" data-email="${e(c.email)}" type="button">Supprimer</button></div></div>`).join("");
+    z.querySelectorAll(".offre").forEach((s) => s.onchange = () => appeler("admin-compte", { id: s.dataset.id, offre: s.value }).catch((err) => alert(err.message)));
+    z.querySelectorAll(".bloquer").forEach((b) => b.onclick = async () => { await appeler("admin-compte", { id: b.dataset.id, bloque: b.dataset.bloque !== "true" }); chargerComptes(); });
+    z.querySelectorAll(".supprimer").forEach((b) => b.onclick = async () => {
+      if (!confirm(`Supprimer le compte ${b.dataset.email} et ses données ?`)) return;
+      await appeler("admin-compte", { id: b.dataset.id, supprimer: true });
+      chargerComptes();
+    });
+  } catch (err) { z.textContent = err.message; }
+}
+
+// MARK: Démarrage
+
+const h = new URLSearchParams(location.hash.slice(1));
+if (h.get("valider")) validerAdresse(h.get("valider"));
+else if (h.get("activation")) activer(h.get("activation"));
+else if (h.get("reinitialiser")) reinitialiser(h.get("reinitialiser"));
+else if (session) tableau();
+else connexion();
+</script>
+</body>
+</html>

@@ -111,7 +111,9 @@ struct HouseView: View {
 
     @ViewBuilder private var areaCounter: some View {
         let total = building.totalFloorArea
-        let status = building.areaStatus
+        let seuils = OnlineService.buildingThresholds
+        let status = AreaStatus.of(squareMeters: total, warning: seuils.warning, limit: seuils.limit)
+        let limite = String(format: "%.0f", seuils.limit)
         VStack(alignment: .leading, spacing: 6) {
             Text("Surface de plancher").font(.subheadline).foregroundStyle(.secondary)
             Text(String(format: "%.1f m²", total).replacingOccurrences(of: ".", with: ","))
@@ -123,8 +125,8 @@ struct HouseView: View {
             }
             switch status {
             case .normal: EmptyView()
-            case .nearLimit: Label("Proche de 150 m² : au-delà, un architecte est obligatoire.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.accent)
-            case .overLimit: Label("Plus de 150 m² : le dossier doit passer par un architecte.", systemImage: "exclamationmark.octagon").font(.footnote).foregroundStyle(.red)
+            case .nearLimit: Label("Proche de \(limite) m² : au-delà, un architecte est obligatoire.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.accent)
+            case .overLimit: Label("Plus de \(limite) m² : le dossier doit passer par un architecte.", systemImage: "exclamationmark.octagon").font(.footnote).foregroundStyle(.red)
             }
             Text("Calcul simplifié (salles d'au moins 1,80 m de haut) : à vérifier avant un dossier.")
                 .font(.caption).foregroundStyle(.secondary)
