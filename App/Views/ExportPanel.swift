@@ -370,6 +370,7 @@ struct SettingsView: View {
                 }
                 Section {
                     LabeledContent("Version d'essai", value: AppInfo.trialVersion)
+                    LabeledContent("iPhone", value: DeviceSupport.isSupported ? "compatible (Pro, 15 ou plus récent)" : "non prévu pour Forge")
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
                 }
             }
