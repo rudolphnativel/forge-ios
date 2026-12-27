@@ -134,6 +134,8 @@ final class TripoSRModelStore {
             try FileManager.default.moveItem(at: built, to: target)
             try? FileManager.default.removeItem(at: source)
         }
+        // Chargement en mémoire tout de suite : la première photo n'attend plus.
+        await TripoSREngine.shared.warmUp()
         state = TripoSRFiles.isInstalled ? .ready : .failed(StoreError.missingFiles.localizedDescription)
     }
 
@@ -229,18 +231,38 @@ actor TripoSREngine {
 
     static let shared = TripoSREngine()
 
+    private var encoder: MLModel?
+
+    /// Charge l'encodeur une fois pour toutes. Processeur graphique plutôt que Neural Engine :
+    /// la préparation pour le Neural Engine d'un si gros modèle peut prendre plusieurs minutes.
+    private func loadedEncoder() throws -> MLModel {
+        if let encoder { return encoder }
+        let config = MLModelConfiguration()
+        config.computeUnits = .cpuAndGPU
+        let model = try MLModel(contentsOf: TripoSRFiles.compiled(TripoSRFiles.encoder), configuration: config)
+        encoder = model
+        return model
+    }
+
+    /// Préchargement juste après l'installation, pour que la première photo soit rapide.
+    func warmUp() {
+        guard TripoSRFiles.isInstalled else { return }
+        _ = try? loadedEncoder()
+    }
+
+    func unload() { encoder = nil }
+
     /// `pixels` : image 512 × 512, plans R, V, B entre 0 et 1 (voir `SubjectExtractor.networkInput`).
     /// Rend une pièce colorée dans le repère du réseau (environ ±0,87), z vers le haut, sujet tourné vers +x.
     func reconstruct(pixels: [Float], side: Int = 512, settings: NeuralFieldSettings,
                      progress: @escaping @Sendable (Double) -> Void) throws -> PaintedMesh {
         guard TripoSRFiles.isInstalled else { throw EngineError.missingModel }
 
-        // 1. Photo → triplan, sur le Neural Engine. Le modèle (800 Mo) est libéré aussitôt.
+        // 1. Photo → triplan. Le modèle (800 Mo) est gardé chargé entre deux photos.
         progress(0.02)
+        let model = try loadedEncoder()
+        progress(0.1)
         let triplane: MLFeatureValue = try autoreleasepool {
-            let config = MLModelConfiguration()
-            config.computeUnits = .all
-            let model = try MLModel(contentsOf: TripoSRFiles.compiled(TripoSRFiles.encoder), configuration: config)
             guard let (inName, inDesc) = model.modelDescription.inputDescriptionsByName.first,
                   let constraint = inDesc.multiArrayConstraint,
                   let outName = model.modelDescription.outputDescriptionsByName.keys.first

@@ -18,8 +18,68 @@ public enum SubjectExtractionError: Error, LocalizedError {
     }
 }
 
+/// Profondeur mesurée par le LiDAR, dans le même sens que la photo (redressée).
+public struct DepthMap: Sendable {
+    public var width: Int
+    public var height: Int
+    /// Distance caméra → surface en mètres, ligne par ligne du haut vers le bas (0 = inconnu).
+    public var meters: [Float]
+    /// Distance focale en pixels de la photo (pas de la carte de profondeur).
+    public var focalPixels: Double
+    /// Largeur de la photo correspondante (pixels).
+    public var imageWidth: Int
+
+    public init(width: Int, height: Int, meters: [Float], focalPixels: Double, imageWidth: Int) {
+        self.width = width
+        self.height = height
+        self.meters = meters
+        self.focalPixels = focalPixels
+        self.imageWidth = imageWidth
+    }
+
+    /// Profondeur au point (u, v) donné en fractions de la photo (0 à 1).
+    func sample(_ u: Double, _ v: Double) -> Float {
+        let x = min(max(Int(u * Double(width)), 0), width - 1)
+        let y = min(max(Int(v * Double(height)), 0), height - 1)
+        return meters[y * width + x]
+    }
+}
+
 /// Détourage du sujet principal d'une photo, sur l'iPhone (Vision, hors ligne).
 public enum SubjectExtractor {
+    /// Détourage plus relief : avec le LiDAR, la face visible du sujet est mesurée
+    /// et sa taille réelle connue. La face cachée reste extrapolée (reflet de la face visible).
+    public static func extract(from image: CGImage, depth: DepthMap, resolution: Int = 160) throws -> SubjectImage {
+        var subject = try extract(from: image, resolution: resolution)
+        let w = subject.width, h = subject.height
+        var d = [Double](repeating: 0, count: w * h)
+        for y in 0..<h { for x in 0..<w where subject.mask[y * w + x] {
+            d[y * w + x] = Double(depth.sample((Double(x) + 0.5) / Double(w), (Double(y) + 0.5) / Double(h)))
+        } }
+        // Plan médian du sujet : profondeur juste à l'intérieur du bord (la silhouette en fait le tour).
+        func inside(_ x: Int, _ y: Int) -> Bool { x >= 0 && y >= 0 && x < w && y < h && subject.mask[y * w + x] }
+        var rim: [Double] = []
+        for y in 0..<h { for x in 0..<w where inside(x, y) && d[y * w + x] > 0 {
+            let nearEdge = !(inside(x - 3, y) && inside(x + 3, y) && inside(x, y - 3) && inside(x, y + 3))
+            let onEdge = !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1))
+            if nearEdge && !onEdge { rim.append(d[y * w + x]) }
+        } }
+        let valid = d.filter { $0 > 0 }.sorted()
+        guard !valid.isEmpty else { return subject }
+        let mid = rim.isEmpty ? valid[valid.count * 3 / 4] : rim.sorted()[rim.count / 2]
+        // Taille d'un pixel de la grille (mm) au niveau du plan médian.
+        let focalGrid = depth.focalPixels * Double(w) / Double(depth.imageWidth)
+        let pixel = mid * 1000 / focalGrid
+        var relief = [Double](repeating: 0, count: w * h)
+        for i in relief.indices where subject.mask[i] {
+            let di = d[i] > 0 ? d[i] : mid
+            relief[i] = max(mid - di, 0) * 1000 / pixel
+        }
+        subject.relief = relief
+        subject.pixelSize = pixel
+        return subject
+    }
+
     /// Renvoie le masque et les couleurs du sujet, réduits à `resolution` pixels sur le plus grand côté.
     public static func extract(from image: CGImage, resolution: Int = 160) throws -> SubjectImage {
         let request = VNGenerateForegroundInstanceMaskRequest()

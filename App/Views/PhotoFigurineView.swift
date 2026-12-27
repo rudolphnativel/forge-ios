@@ -1,4 +1,5 @@
 import AIKit
+import ScanKit
 import DesignSystem
 import GeometryKit
 import PhotosUI
@@ -31,6 +32,8 @@ struct PhotoFigurineView: View {
     @State private var turnsZ = 0
     @State private var store = TripoSRModelStore()
     @State private var showImporter = false
+    @State private var showLiDAR = false
+    @State private var measuredHeight: Double?
 
     enum Method: String, CaseIterable, Identifiable {
         case silhouette = "Silhouette"
@@ -82,6 +85,9 @@ struct PhotoFigurineView: View {
                            aiCount: aiRaw?.mesh.triangles.count ?? 0, turnsX: turnsX, turnsZ: turnsZ)) { await rebuild() }
         .onChange(of: method) { startAIIfPossible() }
         .onChange(of: store.state) { startAIIfPossible() }
+        .fullScreenCover(isPresented: $showLiDAR) {
+            LiDARPhotoView { image, depth in Task { await useLiDARPhoto(image, depth) } }
+        }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.package, .folder, .item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { store.importFiles(urls) }
         }
@@ -109,8 +115,11 @@ struct PhotoFigurineView: View {
             Spacer()
             if let p = aiProgress.value {
                 ProgressView(value: p).tint(Theme.accent).padding(.horizontal, 40)
-                Text("L'IA reconstruit l'objet… \(Int(p * 100)) %").foregroundStyle(.secondary)
-                Text("Compte moins d'une minute. Garde l'app ouverte.").font(.footnote).foregroundStyle(.secondary)
+                Text(p < 0.1 ? "Chargement de l'IA en mémoire…" : p < 0.2 ? "L'IA regarde la photo…" : "L'IA construit le volume… \(Int(p * 100)) %")
+                    .foregroundStyle(.secondary)
+                Text(p < 0.1 ? "La première fois peut prendre une à deux minutes, ensuite c'est immédiat. Garde l'app ouverte."
+                             : "Garde l'app ouverte.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 30)
                 Button("Annuler", role: .cancel) { aiTask?.cancel(); aiTask = nil; aiProgress.value = nil; method = .silhouette }
                     .buttonStyle(.glass)
             } else if isWorking {
@@ -128,14 +137,26 @@ struct PhotoFigurineView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 30)
+                if LiDAR.isAvailable {
+                    Button {
+                        showLiDAR = true
+                    } label: {
+                        Label("Photo + LiDAR", systemImage: "camera.metering.matrix")
+                            .font(.headline)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Theme.accent)
+                    Text("Relief et taille réelle mesurés par le LiDAR").font(.footnote).foregroundStyle(.secondary)
+                }
                 PhotosPicker(selection: $item, matching: .images) {
                     Label("Choisir une photo", systemImage: "photo")
                         .font(.headline)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(Theme.accent)
+                .buttonStyle(.glass)
                 methodPicker.padding(.horizontal, 24).padding(.top, 8)
                 if method == .ai, store.state != .ready { aiModelCard.padding(.horizontal, 24) }
             }
@@ -154,6 +175,16 @@ struct PhotoFigurineView: View {
                 methodPicker
                 if method == .ai, store.state != .ready { aiModelCard }
                 MillimeterSlider("Hauteur", value: $settings.height, in: 30...250, step: 5)
+                if let measuredHeight {
+                    HStack {
+                        Label("Taille réelle mesurée : \(Measure.mm(measuredHeight, decimals: 0))", systemImage: "ruler")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Taille réelle") { settings.height = min(max(measuredHeight, 30), 250) }
+                            .font(.footnote)
+                            .disabled(measuredHeight > 250)
+                    }
+                }
                 if method == .ai {
                     HStack {
                         Button("Relever", systemImage: "rotate.3d") { turnsX = (turnsX + 1) % 4 }
@@ -291,6 +322,32 @@ struct PhotoFigurineView: View {
         }
     }
 
+    /// Photo prise avec la profondeur du LiDAR : relief de la face visible et taille réelle.
+    private func useLiDARPhoto(_ cg: CGImage, _ depth: DepthMap) async {
+        isWorking = true
+        error = nil
+        defer { isWorking = false }
+        do {
+            photo = UIImage(cgImage: cg)
+            photoImage = cg
+            aiTask?.cancel()
+            aiTask = nil
+            aiRaw = nil
+            let extracted = try await Task.detached(priority: .userInitiated) {
+                try SubjectExtractor.extract(from: cg, depth: depth, resolution: 160)
+            }.value
+            measuredHeight = extracted.realHeight
+            if let h = extracted.realHeight, h >= 30, h <= 250 { settings.height = h }
+            subject = extracted
+            saved = false
+            startAIIfPossible()
+        } catch {
+            subject = nil
+            part = nil
+            self.error = error.localizedDescription
+        }
+    }
+
     private func loadPhoto() async {
         guard let item else { return }
         isWorking = true
@@ -301,6 +358,7 @@ struct PhotoFigurineView: View {
                   let cg = Self.upright(image) else { throw SubjectExtractionError.unreadableImage }
             photo = image
             photoImage = cg
+            measuredHeight = nil
             aiTask?.cancel()
             aiTask = nil
             aiRaw = nil
