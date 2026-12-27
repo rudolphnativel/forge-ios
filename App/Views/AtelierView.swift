@@ -28,6 +28,7 @@ struct AtelierView: View {
     @State private var showLifeSize = false
     /// Variante : normale, dépannage rapide ou fusible (F-21, F-22).
     @State private var variant: PartVariant = .standard
+    @State private var showOnline = false
 
     init(source: AtelierSource, path: Binding<NavigationPath>) {
         self.source = source
@@ -60,6 +61,11 @@ struct AtelierView: View {
                             .foregroundStyle(Theme.accent)
                     } else if let s = aiSummary {
                         Label(s, systemImage: "sparkles").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    if !isThinking && !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty
+                        && SafetyRules.blockedTerm(in: source.instruction) == nil {
+                        Button("Demander à l'IA en ligne", systemImage: "network") { showOnline = true }
+                            .font(.subheadline)
                     }
                     Picker("Variante", selection: $variant) {
                         ForEach(PartVariant.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -145,6 +151,16 @@ struct AtelierView: View {
             }
         }
         .fullScreenCover(isPresented: $showAR) { arPreview }
+        .sheet(isPresented: $showOnline) {
+            OnlineAISheet(kind: "reparer", instructions: OnlineAssistant.fitInstructions,
+                          prompt: OnlineAssistant.fitPrompt(instruction: source.instruction, base: settings)) { answer in
+                let fit = try OnlineAssistant.fit(fromJSON: answer, base: settings)
+                withAnimation(Theme.spring) {
+                    settings = fit.settings
+                    aiSummary = fit.summary.isEmpty ? "Réglé par l'IA en ligne." : "IA en ligne : \(fit.summary)"
+                }
+            }
+        }
         .sheet(isPresented: $showPlan) {
             MeasurementPlanView(contour: contour) { c in contour = c; measured = true }
         }
