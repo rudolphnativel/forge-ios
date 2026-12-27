@@ -60,6 +60,7 @@ public final class FullCapture {
             let s = ObjectCaptureSession()
             session = s
             phase = .preparing
+            ForgeLog.write("Copier : démarrage d'Object Capture")
             // On écoute AVANT de démarrer : sinon le passage à « prêt » peut arriver
             // avant l'abonnement et l'écran reste bloqué sans bouton.
             watch(s)
@@ -95,7 +96,9 @@ public final class FullCapture {
             },
             Task { [weak self] in
                 for await set in s.feedbackUpdates {
-                    self?.feedback = Self.describe(set)
+                    let text = Self.describe(set)
+                    if text != self?.feedback { ForgeLog.write("Copier : conseil → \(text ?? "aucun") \(set)") }
+                    self?.feedback = text
                 }
             },
         ]
@@ -120,7 +123,11 @@ public final class FullCapture {
 
     private func describeState() -> String {
         guard let s = session else { return "pas de session" }
-        switch s.state {
+        return Self.name(of: s.state)
+    }
+
+    static func name(of state: ObjectCaptureSession.CaptureState) -> String {
+        switch state {
         case .initializing: return "initialisation"
         case .ready: return "prête"
         case .detecting: return "détection"
@@ -133,6 +140,7 @@ public final class FullCapture {
     }
 
     private func handle(_ state: ObjectCaptureSession.CaptureState) {
+        ForgeLog.write("Copier : état de la session → \(Self.name(of: state))")
         switch state {
         case .initializing: phase = .preparing
         case .ready: phase = .ready
@@ -152,8 +160,11 @@ public final class FullCapture {
         guard let s = session else { return }
         switch phase {
         case .ready:
-            if s.startDetecting() { phase = .detecting } else { feedback = "Vise la pièce de plus près, bien éclairée" }
+            let ok = s.startDetecting()
+            ForgeLog.write("Copier : détection demandée → \(ok ? "acceptée" : "refusée")")
+            if ok { phase = .detecting } else { feedback = "Vise la pièce de plus près, bien éclairée" }
         case .detecting:
+            ForgeLog.write("Copier : début du tour")
             s.startCapturing()
             phase = .capturing
         default: break
@@ -163,7 +174,9 @@ public final class FullCapture {
     /// Lance la détection même si l'état « prêt » n'a pas été signalé.
     public func forceDetect() {
         guard let s = session else { return }
-        if s.startDetecting() { phase = .detecting } else { feedback = "La caméra n'est pas encore prête, réessaie dans une seconde" }
+        let ok = s.startDetecting()
+        ForgeLog.write("Copier : détection forcée → \(ok ? "acceptée" : "refusée") (état \(Self.name(of: s.state)))")
+        if ok { phase = .detecting } else { feedback = "La caméra n'est pas encore prête, réessaie dans une seconde" }
     }
 
     /// La pièce a été retournée : nouveau tour pour scanner l'autre face.
@@ -209,6 +222,7 @@ public final class FullCapture {
                 case .requestComplete:
                     phase = .done(output)
                 case .requestError(_, let error):
+                    ForgeLog.write("Copier : reconstruction en erreur : \(error)")
                     phase = .failed("Reconstruction impossible : \(error.localizedDescription)")
                 case .processingCancelled:
                     phase = .failed("Reconstruction annulée.")

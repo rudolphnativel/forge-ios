@@ -57,6 +57,10 @@ public final class EdgeScanner {
 
     @ObservationIgnored weak var arView: ARView?
     @ObservationIgnored private var markers: [AnchorEntity] = []
+    @ObservationIgnored private var watcher: SessionWatcher?
+    /// Erreur ou interruption signalée par ARKit (caméra prise par une autre app, etc.).
+    @ObservationIgnored private var sessionProblem: String?
+    @ObservationIgnored private var lastLoggedStatus = ""
 
     public init() {}
 
@@ -72,6 +76,10 @@ public final class EdgeScanner {
             hint = "Cet iPhone n'a pas de LiDAR"
             return
         }
+        sessionProblem = nil
+        let w = SessionWatcher { [weak self] message in self?.sessionProblem = message }
+        watcher = w
+        view.session.delegate = w
         let config = ARWorldTrackingConfiguration()
         config.sceneReconstruction = .mesh
         config.environmentTexturing = .none
@@ -83,6 +91,7 @@ public final class EdgeScanner {
         view.debugOptions.insert(.showSceneUnderstanding)
         view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
         isRunning = true
+        ForgeLog.write("Combler : session LiDAR lancée")
     }
 
     /// Session AR en cours, partagée avec l'aperçu de la pièce dans le trou.
@@ -110,6 +119,15 @@ public final class EdgeScanner {
         case .notAvailable: tracking = "suivi absent"
         }
         status = "LiDAR \(LiDAR.isAvailable ? "oui" : "non") · \(tracking) · \(meshAnchors.count) zones · \(faces) faces · \(edgePoints.count) points"
+        let summary = "\(tracking) · \(meshAnchors.count) zones · \(faces / 1000 * 1000)+ faces · \(edgePoints.count) points"
+        if summary != lastLoggedStatus {
+            lastLoggedStatus = summary
+            ForgeLog.write("Combler : \(summary)")
+        }
+        if let problem = sessionProblem {
+            hint = problem
+            return
+        }
         coverage = min(Double(faces) / Double(targetFaceCount), 1)
         switch frame.camera.trackingState {
         case .limited(.excessiveMotion): hint = "Bouge plus lentement"
@@ -144,7 +162,10 @@ public final class EdgeScanner {
             let c = ray.worldTransform.columns.3
             world = SIMD3(c.x, c.y, c.z)
         }
-        guard let p = world else { return false }
+        guard let p = world else {
+            ForgeLog.write("Combler : toucher sans surface trouvée")
+            return false
+        }
         if isMeasuring {
             if measurePoints.count == 2 { clearMeasure() }
             measurePoints.append(Self.millimeters(p))
@@ -242,6 +263,29 @@ public final class EdgeScanner {
             m.triangles.append(Triangle(idx[0], idx[1], idx[2]))
         }
         return m
+    }
+
+    /// Reçoit les erreurs et interruptions de la session ARKit.
+    final class SessionWatcher: NSObject, ARSessionDelegate {
+        let report: @MainActor (String?) -> Void
+
+        init(report: @escaping @MainActor (String?) -> Void) { self.report = report }
+
+        nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
+            let text = error.localizedDescription
+            ForgeLog.write("Combler : erreur ARKit : \(text)")
+            Task { @MainActor in self.report("La caméra s'est arrêtée : \(text)") }
+        }
+
+        nonisolated func sessionWasInterrupted(_ session: ARSession) {
+            ForgeLog.write("Combler : session interrompue")
+            Task { @MainActor in self.report("Caméra interrompue. Reviens sur Forge.") }
+        }
+
+        nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+            ForgeLog.write("Combler : fin d'interruption")
+            Task { @MainActor in self.report(nil) }
+        }
     }
 
     static func millimeters(_ p: SIMD3<Float>) -> Vec3 {
