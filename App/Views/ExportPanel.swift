@@ -316,13 +316,14 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.009.00"
+    static let trialVersion = "v0.006.00"
 }
 
 /// Réglages : apparence et informations.
 struct SettingsView: View {
     @AppStorage("apparence") private var appearance: Appearance = .light
     @AppStorage("modeGarage") private var garage = false
+    @AppStorage(OnlineService.countersKey) private var counters = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -339,6 +340,19 @@ struct SettingsView: View {
                     WorkshopView()
                 } label: {
                     Label("Mon atelier : imprimante, matière, plaque test", systemImage: "printer")
+                }
+                Section {
+                    NavigationLink { AccountView() } label: {
+                        Label("Mon compte (IA en ligne)", systemImage: "person.crop.circle")
+                    }
+                    Toggle(isOn: $counters) {
+                        Label("Aider à améliorer Forge", systemImage: "chart.bar")
+                    }
+                    .tint(Theme.accent)
+                } header: {
+                    Text("En ligne")
+                } footer: {
+                    Text("Si tu l'actives, Forge envoie seulement « ce mode a donné : pile, forcé ou flotte », sans pièce, sans photo et sans compte.")
                 }
                 Section {
                     NavigationLink { BackupView() } label: {

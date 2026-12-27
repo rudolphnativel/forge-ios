@@ -21,6 +21,7 @@ struct ForgeApp: App {
                 .dynamicTypeSize(garage ? .xxxLarge : .large)
                 .controlSize(garage ? .extraLarge : .regular)
                 .privacyLock()
+                .task { await OnlineService.shared.refreshContents() }
         }
         .modelContainer(for: Project.self)
     }

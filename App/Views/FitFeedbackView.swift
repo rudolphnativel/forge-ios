@@ -137,6 +137,7 @@ struct FitFeedbackView: View {
         guard let contour = project.contour, let settings = project.plugSettings else { return }
         let history = project.versions.compactMap(\.feedback)
         let adjustment = FitAdjuster.adjust(settings, feedback: f, history: history)
+        OnlineService.shared.count(mode: project.mode.rawValue, result: f.rawValue)
 
         if f == .perfect {
             // Mon atelier retient l'écart entre le jeu de départ et celui qui a marché.
