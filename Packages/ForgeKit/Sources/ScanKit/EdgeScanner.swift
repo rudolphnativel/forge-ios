@@ -35,6 +35,8 @@ public final class EdgeScanner {
     /// Message court affiché à l'utilisateur.
     public private(set) var hint: String = "Vise la zone à réparer, à 20 ou 30 cm"
     public private(set) var isRunning = false
+    /// Ligne d'état technique (LiDAR, suivi, faces) : aide à comprendre un blocage.
+    public private(set) var status: String = "démarrage…"
     /// Mode mesure : deux touchers donnent une distance au lieu de points de bord.
     public private(set) var isMeasuring = false
 
@@ -93,8 +95,21 @@ public final class EdgeScanner {
 
     /// À appeler régulièrement (deux fois par seconde) pour mettre à jour la couverture et l'aide.
     public func refresh() {
-        guard let frame = arView?.session.currentFrame else { return }
-        let faces = frame.anchors.compactMap { $0 as? ARMeshAnchor }.reduce(0) { $0 + $1.geometry.faces.count }
+        guard let view = arView else { status = "caméra non reliée"; return }
+        guard let frame = view.session.currentFrame else {
+            status = "LiDAR \(LiDAR.isAvailable ? "oui" : "non") · aucune image reçue"
+            if isRunning == false { start() }
+            return
+        }
+        let meshAnchors = frame.anchors.compactMap { $0 as? ARMeshAnchor }
+        let faces = meshAnchors.reduce(0) { $0 + $1.geometry.faces.count }
+        let tracking: String
+        switch frame.camera.trackingState {
+        case .normal: tracking = "suivi normal"
+        case .limited: tracking = "suivi limité"
+        case .notAvailable: tracking = "suivi absent"
+        }
+        status = "LiDAR \(LiDAR.isAvailable ? "oui" : "non") · \(tracking) · \(meshAnchors.count) zones · \(faces) faces · \(edgePoints.count) points"
         coverage = min(Double(faces) / Double(targetFaceCount), 1)
         switch frame.camera.trackingState {
         case .limited(.excessiveMotion): hint = "Bouge plus lentement"

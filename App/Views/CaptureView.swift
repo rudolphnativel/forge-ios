@@ -78,6 +78,12 @@ struct CaptureView: View {
             VStack(spacing: 12) {
                 HintBanner(hint, systemImage: "camera.viewfinder")
                     .animation(Theme.spring, value: hint)
+                Text("Session : \(capture.sessionStateText)")
+                    .font(.caption2)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.black.opacity(0.45), in: .capsule)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Spacer()
                 controls
             }
@@ -109,6 +115,9 @@ struct CaptureView: View {
             PrimaryButton("Commencer le tour", systemImage: "record.circle") { capture.advance() }
         case .capturing:
             GlassButton("Terminer maintenant", systemImage: "stop.circle") { capture.finish() }
+        case .preparing:
+            // Si l'état « prêt » n'est pas arrivé, on laisse quand même lancer la détection.
+            PrimaryButton("Détecter la pièce", systemImage: "viewfinder") { capture.forceDetect() }
         default:
             EmptyView()
         }

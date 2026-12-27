@@ -60,8 +60,20 @@ public final class FullCapture {
             let s = ObjectCaptureSession()
             session = s
             phase = .preparing
-            s.start(imagesDirectory: images, configuration: config)
+            // On écoute AVANT de démarrer : sinon le passage à « prêt » peut arriver
+            // avant l'abonnement et l'écran reste bloqué sans bouton.
             watch(s)
+            s.start(imagesDirectory: images, configuration: config)
+            handle(s.state)
+            // Filet de sécurité : on relit l'état de la session régulièrement.
+            watchers.append(Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard let self, let current = self.session else { return }
+                    self.sync(with: current.state)
+                    self.sessionStateText = self.describeState()
+                }
+            })
         } catch {
             phase = .failed("Impossible de préparer le dossier du scan : \(error.localizedDescription)")
         }
@@ -89,6 +101,37 @@ public final class FullCapture {
         ]
     }
 
+    /// Remet la phase d'accord avec l'état réel de la session, si un changement a été manqué.
+    private func sync(with state: ObjectCaptureSession.CaptureState) {
+        switch (state, phase) {
+        case (.ready, .preparing), (.detecting, .preparing), (.detecting, .ready),
+             (.capturing, .preparing), (.capturing, .ready), (.capturing, .detecting):
+            handle(state)
+        case (.failed, _) where !isFailed:
+            handle(state)
+        default: break
+        }
+    }
+
+    private var isFailed: Bool { if case .failed = phase { return true } else { return false } }
+
+    /// État lisible de la session, pour comprendre un blocage (mis à jour deux fois par seconde).
+    public private(set) var sessionStateText = "démarrage…"
+
+    private func describeState() -> String {
+        guard let s = session else { return "pas de session" }
+        switch s.state {
+        case .initializing: return "initialisation"
+        case .ready: return "prête"
+        case .detecting: return "détection"
+        case .capturing: return "capture"
+        case .finishing: return "fin"
+        case .completed: return "terminée"
+        case .failed(let e): return "échec : \(e.localizedDescription)"
+        @unknown default: return "inconnu"
+        }
+    }
+
     private func handle(_ state: ObjectCaptureSession.CaptureState) {
         switch state {
         case .initializing: phase = .preparing
@@ -108,10 +151,19 @@ public final class FullCapture {
     public func advance() {
         guard let s = session else { return }
         switch phase {
-        case .ready: _ = s.startDetecting()
-        case .detecting: s.startCapturing()
+        case .ready:
+            if s.startDetecting() { phase = .detecting } else { feedback = "Vise la pièce de plus près, bien éclairée" }
+        case .detecting:
+            s.startCapturing()
+            phase = .capturing
         default: break
         }
+    }
+
+    /// Lance la détection même si l'état « prêt » n'a pas été signalé.
+    public func forceDetect() {
+        guard let s = session else { return }
+        if s.startDetecting() { phase = .detecting } else { feedback = "La caméra n'est pas encore prête, réessaie dans une seconde" }
     }
 
     /// La pièce a été retournée : nouveau tour pour scanner l'autre face.

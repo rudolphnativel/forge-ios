@@ -8,12 +8,26 @@ public struct SubjectImage: Sendable, Equatable {
     public var mask: [Bool]
     /// Couleur de chaque pixel (même rangement).
     public var colors: [RGB]
+    /// Relief mesuré au LiDAR : demi-épaisseur du sujet en chaque pixel, en pixels (nil = photo seule).
+    public var relief: [Double]?
+    /// Taille réelle d'un pixel (mm), connue grâce au LiDAR.
+    public var pixelSize: Double?
 
-    public init(width: Int, height: Int, mask: [Bool], colors: [RGB]) {
+    public init(width: Int, height: Int, mask: [Bool], colors: [RGB], relief: [Double]? = nil, pixelSize: Double? = nil) {
         self.width = width
         self.height = height
         self.mask = mask
         self.colors = colors.count == mask.count ? colors : Array(repeating: .gray, count: mask.count)
+        self.relief = relief?.count == mask.count ? relief : nil
+        self.pixelSize = pixelSize
+    }
+
+    /// Hauteur réelle du sujet (mm) quand le LiDAR l'a mesurée.
+    public var realHeight: Double? {
+        guard let pixelSize else { return nil }
+        var minY = height, maxY = -1
+        for y in 0..<height { for x in 0..<width where mask[y * width + x] { minY = min(minY, y); maxY = max(maxY, y) } }
+        return maxY >= minY ? Double(maxY - minY + 1) * pixelSize : nil
     }
 
     func inside(_ x: Int, _ y: Int) -> Bool {
@@ -58,9 +72,15 @@ public enum ImageVolume {
         let dist = distanceToEdge(cleaned)
         let rMax = max(dist.max() ?? 1, 1)
         let minHalf = 0.5 / pixel // demi-épaisseur minimale : 1 mm au total
+        // Avec le LiDAR, la face visible suit le relief mesuré (lissé) ; sinon section arrondie.
+        let relief = cleaned.relief.map { smoothed($0, cleaned, passes: 2) }
         func halfThickness(_ i: Int) -> Double {
             let d = min(dist[i], rMax)
             let round = (2 * rMax * d - d * d).squareRoot()
+            if let relief {
+                // Le relief mesuré ne dépasse pas deux fois la section arrondie (bruit au bord).
+                return max(min(relief[i], 2 * round + 1) * s.roundness / 0.8, minHalf)
+            }
             return max(round * s.roundness, minHalf)
         }
 
@@ -134,6 +154,25 @@ public enum ImageVolume {
         out.mesh.append(plate)
         out.triangleColors += Array(repeating: RGB(0.2, 0.2, 0.22), count: plate.triangles.count)
         return out
+    }
+
+    /// Moyenne 3 × 3 limitée au sujet, répétée `passes` fois.
+    static func smoothed(_ values: [Double], _ img: SubjectImage, passes: Int) -> [Double] {
+        var v = values
+        for _ in 0..<passes {
+            var out = v
+            for y in 0..<img.height {
+                for x in 0..<img.width where img.inside(x, y) {
+                    var sum = 0.0, n = 0.0
+                    for dy in -1...1 { for dx in -1...1 where img.inside(x + dx, y + dy) {
+                        sum += v[(y + dy) * img.width + x + dx]; n += 1
+                    } }
+                    out[y * img.width + x] = sum / n
+                }
+            }
+            v = out
+        }
+        return v
     }
 
     // MARK: Outils d'image

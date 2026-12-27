@@ -29,6 +29,12 @@ struct ScanEdgeView: View {
                     Spacer()
                     CoverageRing(progress: scanner.coverage)
                 }
+                Text(scanner.status)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.black.opacity(0.45), in: .capsule)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if scanner.isMeasuring {
                     if let d = scanner.measuredDistance {
                         MeasureBadge("Distance", value: d, tolerance: 2)
