@@ -3,7 +3,7 @@ import GeometryKit
 import SwiftData
 import SwiftUI
 
-/// Accueil : les projets, et un grand bouton « Nouvelle pièce ».
+/// Accueil : les projets, et un grand bouton « Fabriquer ».
 struct HomeView: View {
     @Query(sort: \Project.createdAt, order: .reverse) private var projects: [Project]
     @Environment(\.modelContext) private var context
@@ -20,7 +20,7 @@ struct HomeView: View {
                     if projects.isEmpty {
                         emptyState
                     } else {
-                        Text("Mes pièces").font(.title3.bold())
+                        Text("Mes projets").font(.title3.bold())
                         LazyVGrid(columns: columns, spacing: 14) {
                             ForEach(projects) { project in
                                 NavigationLink(value: Route.project(project.persistentModelID)) {
@@ -47,7 +47,7 @@ struct HomeView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton("Nouvelle pièce", systemImage: "plus") {
+                PrimaryButton("Fabriquer", systemImage: "plus") {
                     path.append(Route.modePicker)
                 }
                 .padding(.horizontal, 20)
@@ -75,7 +75,7 @@ struct HomeView: View {
                 Image(systemName: "cube.transparent")
                     .font(.system(size: 40))
                     .foregroundStyle(Theme.accent)
-                Text("Pas encore de pièce").font(.headline)
+                Text("Pas encore de projet").font(.headline)
                 Text("Commence par un trou à boucher : scanne-le, ou mesure-le au pied à coulisse.")
                     .foregroundStyle(.secondary)
             }

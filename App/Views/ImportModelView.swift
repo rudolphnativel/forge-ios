@@ -128,12 +128,12 @@ struct ImportModelView: View {
         VStack(spacing: 0) {
             if original == nil {
                 ContentUnavailableView {
-                    Label(mode == .mirror ? "Pièce à retourner" : "Pièce à copier", systemImage: mode.systemImage)
+                    Label(mode == .mirror ? "Objet à retourner" : "Objet à copier", systemImage: mode.systemImage)
                 } description: {
-                    Text("Scanne la pièce sur toutes ses faces avec l'iPhone, ou importe un modèle existant (USDZ, OBJ, STL, PLY).")
+                    Text("Scanne l'objet sur toutes ses faces avec l'iPhone, ou importe un modèle existant (USDZ, OBJ, STL, PLY).")
                 } actions: {
                     if FullCapture.isSupported {
-                        Button("Scanner la pièce", systemImage: "camera.viewfinder") { path.append(Route.capture(mode)) }
+                        Button("Scanner l'objet", systemImage: "camera.viewfinder") { path.append(Route.capture(mode)) }
                             .buttonStyle(.glassProminent)
                             .tint(Theme.accent)
                         Button("Importer un fichier", systemImage: "folder") { showImporter = true }

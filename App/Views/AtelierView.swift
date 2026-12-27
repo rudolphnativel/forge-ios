@@ -27,7 +27,13 @@ struct AtelierView: View {
         self.source = source
         self._path = path
         self._contour = State(initialValue: source.contour)
-        self._settings = State(initialValue: source.initialSettings)
+        // Jeu de départ : celui appris dans Mon atelier pour la matière choisie (F-16).
+        var start = source.initialSettings
+        if start == PlugSettings() {
+            let w = Workshop.current
+            start.clearance = w.startingClearance(for: w.material)
+        }
+        self._settings = State(initialValue: start)
     }
 
     var body: some View {
@@ -208,7 +214,8 @@ struct AtelierView: View {
 
     private func save() {
         let summary = "Trou \(Measure.mm(contour.size.x)) × \(Measure.mm(contour.size.y)), jeu \(Measure.mm(settings.clearance, decimals: 2))"
-        context.insert(Project(name: defaultName, mode: source.mode, summary: summary, mesh: PlugBuilder.printable(mesh)))
+        context.insert(Project(name: defaultName, mode: source.mode, summary: summary, mesh: PlugBuilder.printable(mesh),
+                               contour: contour, settings: settings, smoothing: source.planarityError == nil ? 0 : 2))
         withAnimation(Theme.spring) { saved = true }
     }
 }

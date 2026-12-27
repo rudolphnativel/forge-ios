@@ -28,15 +28,19 @@ struct ExportPanel: View {
     @State private var choice: Choice = .plain(.threeMF)
     @State private var fileURL: URL?
     @State private var error: String?
+    /// Contrôle qualité avant export (F-54) : rien ne part à l'impression sans lui.
+    @State private var quality: QualityReport?
 
     private var choices: [Choice] {
         (multiColor != nil ? [.colored3MF, .coloredOBJ] : []) + ExportFormat.allCases.map { .plain($0) }
     }
 
     var body: some View {
-        let report = PrintReport(mesh)
+        let report = PrintReport(quality?.mesh ?? mesh)
         NavigationStack {
             Form {
+                qualitySection
+
                 Section {
                     Picker("Format", selection: $choice) {
                         ForEach(choices) { Text($0.label).tag($0) }
@@ -66,14 +70,15 @@ struct ExportPanel: View {
                 Section("Contrôle") {
                     LabeledContent("Dimensions", value: "\(Measure.mm(report.size.x)) × \(Measure.mm(report.size.y)) × \(Measure.mm(report.size.z))")
                     LabeledContent("Poids estimé (PLA plein)", value: Measure.grams(report.mass()))
-                    LabeledContent("Maillage fermé") {
-                        Image(systemName: report.isWatertight ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(report.isWatertight ? Theme.success : Theme.warning)
-                    }
                 }
 
                 Section {
-                    if let url = fileURL {
+                    if quality == nil {
+                        ProgressView("Contrôle du modèle…")
+                    } else if quality?.verdict.isPrintable == false {
+                        Label("Export pour l'impression bloqué", systemImage: "nosign")
+                            .foregroundStyle(Theme.warning)
+                    } else if let url = fileURL {
                         ShareLink(item: url) {
                             Label("Partager \(url.lastPathComponent)", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
@@ -94,7 +99,32 @@ struct ExportPanel: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { if multiColor != nil { choice = .colored3MF } }
-        .task(id: choice) { write() }
+        .task {
+            let input = mesh
+            quality = await Task.detached(priority: .userInitiated) { MeshQuality.check(input) }.value
+            write()
+        }
+        .task(id: choice) { if quality != nil { write() } }
+    }
+
+    @ViewBuilder private var qualitySection: some View {
+        if let q = quality {
+            Section("Contrôle qualité") {
+                switch q.verdict {
+                case .ready:
+                    Label("Prêt à imprimer", systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(Theme.success).font(.headline)
+                case .repaired(let notes):
+                    Label("Réparé automatiquement", systemImage: "wrench.and.screwdriver.fill")
+                        .foregroundStyle(Theme.accent).font(.headline)
+                    ForEach(notes, id: \.self) { Text($0).font(.subheadline).foregroundStyle(.secondary) }
+                case .notPrintable(let why):
+                    Label("Pas imprimable", systemImage: "xmark.octagon.fill")
+                        .foregroundStyle(Theme.warning).font(.headline)
+                    Text(why).font(.subheadline)
+                }
+            }
+        }
     }
 
     private var footer: String {
@@ -106,13 +136,14 @@ struct ExportPanel: View {
     }
 
     private func write() {
+        guard let q = quality, q.verdict.isPrintable else { fileURL = nil; return }
         let safe = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
         let base = safe.isEmpty ? "Forge" : safe
         let data: Data
         let ext: String
         switch choice {
         case .plain(let f):
-            data = MeshExporter.data(for: mesh, format: f, name: base); ext = f.fileExtension
+            data = MeshExporter.data(for: q.mesh, format: f, name: base); ext = f.fileExtension
         case .colored3MF:
             guard let part = multiColor else { return }
             data = MeshExporter.threeMF(part, name: base); ext = "3mf"
@@ -131,25 +162,50 @@ struct ExportPanel: View {
     }
 }
 
-/// Détail d'un projet enregistré.
+/// Détail d'un projet enregistré : la pièce, ses versions, et « Ça rentre ? » (F-38, F-17).
 struct ProjectDetailView: View {
     let id: PersistentIdentifier
     @Environment(\.modelContext) private var context
     @State private var showExport = false
+    @State private var showFit = false
 
     var body: some View {
         if let project = context.model(for: id) as? Project {
             let mesh = project.mesh
             VStack(spacing: 0) {
                 MeshPreview(mesh: mesh, autoRotate: true)
-                Card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(project.mode.title, systemImage: project.mode.systemImage).foregroundStyle(Theme.accent)
-                        Text(project.summary).foregroundStyle(.secondary)
-                        Text(project.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.tertiary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Card {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label(project.mode.title, systemImage: project.mode.systemImage).foregroundStyle(Theme.accent)
+                                Text(project.summary).foregroundStyle(.secondary)
+                                if let s = project.plugSettings {
+                                    Text("Jeu actuel : \(Measure.mm(s.clearance, decimals: 2)) de chaque côté").font(.subheadline)
+                                }
+                                Text("Version \(project.currentVersion.number) · \(project.currentVersion.date.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        if project.canAdjustFit {
+                            PrimaryButton("Ça rentre ?", systemImage: "hand.point.up.left") { showFit = true }
+                        }
+                        if project.versions.count > 1 {
+                            Text("Versions").font(.headline)
+                            ForEach(project.versions.reversed()) { v in
+                                HStack(alignment: .top) {
+                                    Text("v\(v.number)").font(.headline.monospacedDigit()).foregroundStyle(Theme.accent)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(v.reason).font(.subheadline)
+                                        Text(v.date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
                     }
+                    .padding(20)
                 }
-                .padding(20)
+                .frame(maxHeight: 360)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(project.name)
@@ -160,12 +216,20 @@ struct ProjectDetailView: View {
                 }
             }
             .sheet(isPresented: $showExport) {
-                ExportPanel(mesh: mesh, name: project.name).presentationDetents([.medium, .large])
+                ExportPanel(mesh: mesh, name: project.fileName).presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showFit) {
+                FitFeedbackView(project: project).presentationDetents([.large])
             }
         } else {
             ContentUnavailableView("Projet introuvable", systemImage: "questionmark.folder")
         }
     }
+}
+
+/// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
+enum AppInfo {
+    static let trialVersion = "v0.001.00"
 }
 
 /// Réglages : apparence et informations.
@@ -179,12 +243,18 @@ struct SettingsView: View {
                 Picker("Apparence", selection: $appearance) {
                     ForEach(Appearance.allCases) { Text($0.label).tag($0) }
                 }
+                NavigationLink {
+                    WorkshopView()
+                } label: {
+                    Label("Mon atelier : imprimante, matière, plaque test", systemImage: "printer")
+                }
                 Section("À savoir") {
                     Label("Toutes les cotes sont en millimètres.", systemImage: "ruler")
                     Label("Surfaces noires, brillantes ou chromées : un spray matifiant améliore beaucoup le scan.", systemImage: "sparkles")
                     Label("Pièces non structurelles uniquement : pas de pièce de sécurité.", systemImage: "exclamationmark.shield")
                 }
                 Section {
+                    LabeledContent("Version d'essai", value: AppInfo.trialVersion)
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
                 }
             }
