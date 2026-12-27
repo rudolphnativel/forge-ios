@@ -119,7 +119,8 @@ public final class EdgeScanner {
         case .notAvailable: tracking = "suivi absent"
         }
         status = "LiDAR \(LiDAR.isAvailable ? "oui" : "non") · \(tracking) · \(meshAnchors.count) zones · \(faces) faces · \(edgePoints.count) points"
-        let summary = "\(tracking) · \(meshAnchors.count) zones · \(faces / 1000 * 1000)+ faces · \(edgePoints.count) points"
+        let depth = frame.sceneDepth != nil || frame.smoothedSceneDepth != nil ? "profondeur oui" : "profondeur non"
+        let summary = "\(tracking) · \(depth) · \(meshAnchors.count) zones · \(faces / 1000 * 1000)+ faces · \(edgePoints.count) points"
         if summary != lastLoggedStatus {
             lastLoggedStatus = summary
             ForgeLog.write("Combler : \(summary)")
@@ -149,15 +150,52 @@ public final class EdgeScanner {
 
     // MARK: Relevé des points
 
+    /// Point 3D (mètres, repère du monde) sous un point de l'écran, lu dans la carte de profondeur LiDAR.
+    private func depthPoint(at screenPoint: CGPoint, in view: ARView) -> SIMD3<Float>? {
+        guard let frame = view.session.currentFrame,
+              let depth = (frame.smoothedSceneDepth ?? frame.sceneDepth)?.depthMap,
+              view.bounds.width > 0, view.bounds.height > 0 else { return nil }
+        let orientation = view.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait
+        // Écran (normalisé) → image de la caméra (normalisée).
+        let toView = frame.displayTransform(for: orientation, viewportSize: view.bounds.size)
+        let normalized = CGPoint(x: screenPoint.x / view.bounds.width, y: screenPoint.y / view.bounds.height)
+        let image = normalized.applying(toView.inverted())
+        guard (0...1).contains(image.x), (0...1).contains(image.y) else { return nil }
+
+        CVPixelBufferLockBaseAddress(depth, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(depth, .readOnly) }
+        let w = CVPixelBufferGetWidth(depth), h = CVPixelBufferGetHeight(depth)
+        guard let base = CVPixelBufferGetBaseAddress(depth) else { return nil }
+        let row = CVPixelBufferGetBytesPerRow(depth)
+        let px = min(max(Int(image.x * CGFloat(w)), 0), w - 1)
+        let py = min(max(Int(image.y * CGFloat(h)), 0), h - 1)
+        let d = base.advanced(by: py * row + px * 4).assumingMemoryBound(to: Float32.self).pointee
+        guard d.isFinite, d > 0.05, d < 5 else { return nil }
+
+        // Projection inverse avec les paramètres de la caméra (donnés pour l'image en couleur).
+        let k = frame.camera.intrinsics
+        let res = frame.camera.imageResolution
+        let u = Float(image.x) * Float(res.width), v = Float(image.y) * Float(res.height)
+        let x = (u - k[2][0]) / k[0][0] * d
+        let y = (v - k[2][1]) / k[1][1] * d
+        let camera = SIMD4<Float>(x, -y, -d, 1)
+        let world = frame.camera.transform * camera
+        return SIMD3(world.x, world.y, world.z)
+    }
+
     /// Relève le point de surface sous le doigt. Renvoie vrai si un point a été trouvé.
     @discardableResult
     public func addPoint(at screenPoint: CGPoint) -> Bool {
         guard let view = arView else { return false }
+        ForgeLog.write("Combler : toucher reçu")
         var world: SIMD3<Float>?
         // 1. Le maillage LiDAR (le plus fidèle à la forme réelle).
         if let hit = view.hitTest(screenPoint, query: .nearest, mask: .sceneUnderstanding).first {
             world = hit.position
-        // 2. À défaut, une surface estimée par ARKit.
+        // 2. Sinon, la carte de profondeur LiDAR sous le doigt (marche même sans maillage).
+        } else if let p = depthPoint(at: screenPoint, in: view) {
+            world = p
+        // 3. À défaut, une surface estimée par ARKit.
         } else if let ray = view.raycast(from: screenPoint, allowing: .estimatedPlane, alignment: .any).first {
             let c = ray.worldTransform.columns.3
             world = SIMD3(c.x, c.y, c.z)
