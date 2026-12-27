@@ -225,6 +225,13 @@ struct ImportModelView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Corriger une cote", systemImage: "ruler") { showCorrection = true }
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    // Création libre (F-55) : partir de cette pièce et lui ajouter ce qu'on veut.
+                    Button("Créer à partir de cette pièce", systemImage: "wand.and.stars") {
+                        FreeStart.pending = FreeStart(name: fileName, mesh: finalMesh)
+                        path.append(Route.create)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") {
                         context.insert(Project(name: "\(mode.title) – \(fileName)", mode: mode, summary: fileName, mesh: finalMesh))

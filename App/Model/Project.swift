@@ -41,7 +41,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .repair: "Scanne la zone arrachée et dis ce que tu veux : l'IA règle la pièce"
         case .mirror: "Le cache gauche devient le cache droit"
         case .copy: "Refais une pièce à l'identique à partir de ton objet"
-        case .create: "Décris la pièce, elle est fabriquée aux bonnes cotes"
+        case .create: "Pars de rien ou d'une pièce scannée, dis ce que tu veux : formes, trous, pas de vis"
         case .photo: "Une photo devient une figurine en volume, aux couleurs de la photo"
         case .body: "Tourne autour : une figurine à imprimer ou un personnage à animer"
         case .addOn: "Un bouchon pour ta bouteille, une pince pour ton paquet, un carénage pour ton robot"
@@ -101,6 +101,8 @@ final class Project {
     var vehicle: String?
     /// Maison (F-29) : salles, niveaux et cotes confirmées.
     var buildingData: Data?
+    /// Création libre (F-55) : la liste des formes, pour retravailler la pièce plus tard.
+    var recipeData: Data?
 
     init(name: String, mode: WorkMode, summary: String, mesh: Mesh) {
         self.name = name
@@ -121,6 +123,11 @@ final class Project {
     }
 
     var mode: WorkMode { WorkMode(rawValue: modeRaw) ?? .fill }
+
+    var freePart: FreePart? {
+        get { recipeData.flatMap { try? JSONDecoder().decode(FreePart.self, from: $0) } }
+        set { recipeData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
 
     var building: Building? {
         get { buildingData.flatMap { try? JSONDecoder().decode(Building.self, from: $0) } }

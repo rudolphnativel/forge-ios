@@ -1,156 +1,571 @@
 import AIKit
 import DesignSystem
 import GeometryKit
+import ScanKit
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Créer : on décrit la pièce en français, l'assistant embarqué en tire une fiche technique
-/// et le moteur géométrique la fabrique aux cotes exactes.
+/// Pièce de départ de la création libre : un scan, un projet ou un fichier 3D.
+struct FreeStart {
+    var name: String
+    var mesh: Mesh
+    /// Contour relevé (projets Combler, Réparer) : peut devenir une forme de la pièce.
+    var contour: Contour?
+
+    /// Passage de relais depuis un autre écran (Copier, Miroir) vers Créer.
+    @MainActor static var pending: FreeStart?
+}
+
+/// Créer (F-12, F-55) : création libre. On part de rien, d'une pièce scannée, d'un projet ou d'un fichier ;
+/// on dit ce qu'on veut, on retouche en phrase ou à la main autant de fois qu'on veut.
+/// L'IA remplit la liste des formes ; GeometryKit construit la pièce aux cotes.
 struct CreateView: View {
     @Binding var path: NavigationPath
+    /// Projet rouvert pour être retravaillé.
+    var project: Project?
+    /// Pièce de départ donnée par l'écran qui ouvre Créer (projet enregistré).
+    var initialStart: FreeStart?
     @Environment(\.modelContext) private var context
 
+    @State private var part: FreePart?
+    @State private var history: [FreePart] = []
+    @State private var start: FreeStart?
+    /// Pièce de départ posée sur le plateau et centrée, et formes ajoutées construites (gardées en mémoire).
+    @State private var startMesh = Mesh()
+    @State private var added = Mesh()
+    @State private var buildError: String?
+    @State private var includeStart = true
     @State private var request = ""
-    @State private var spec: PartSpec?
-    @State private var mesh = Mesh()
     @State private var isThinking = false
     @State private var error: String?
+    @State private var note: String?
     @State private var showExport = false
-    @State private var saved = false
+    @State private var showEditor = false
+    @State private var showProjects = false
+    @State private var showImporter = false
     @State private var showOnline = false
+    @State private var saved = false
+    @State private var didLoad = false
     @FocusState private var focused: Bool
 
-    private let examples = [
-        "Bouchon rond pour un trou de 18 mm, profondeur 6 mm",
+    private let ideas = [
+        "Bouchon de 30 mm, 8 mm d'épaisseur, avec un pas de vis M8 au milieu",
+        "Plaque 80 × 50 × 4 mm avec quatre trous de 4 mm",
         "Entretoise extérieur 12 mm, intérieur 6,2 mm, hauteur 15 mm",
-        "Cache rectangulaire 40 x 20 mm affleurant",
-        "Cale de 30 x 50 x 3 mm",
+        "Vis M6 longueur 30",
     ]
+
+    // MARK: Pièce construite
+
+    private var startingPiece: StartingPiece? {
+        guard let start, let b = startMesh.bounds else { return nil }
+        return StartingPiece(name: start.name, size: b.max - b.min)
+    }
+
+    private func setStart(_ s: FreeStart?) {
+        start = s
+        if let s, let b = s.mesh.bounds {
+            startMesh = s.mesh.translated(by: Vec3(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -b.min.z))
+        } else {
+            startMesh = Mesh()
+        }
+    }
+
+    private func rebuild() {
+        guard let part else { added = Mesh(); buildError = nil; return }
+        do {
+            added = try part.build()
+            buildError = nil
+        } catch {
+            added = Mesh()
+            buildError = error.localizedDescription
+        }
+    }
+
+    /// Ce qui part dans le fichier : la pièce de départ (si on la garde) et les formes ajoutées.
+    private var finalMesh: Mesh {
+        var m = includeStart ? startMesh : Mesh()
+        m.append(added)
+        return m.placedOnBed()
+    }
+
+    /// Aperçu : la pièce de départ en gris, les formes ajoutées en orange.
+    private var previewColors: [RGB]? {
+        guard start != nil else { return nil }
+        return Array(repeating: RGB.gray, count: startMesh.triangles.count)
+            + Array(repeating: RGB(0.95, 0.42, 0.11), count: added.triangles.count)
+    }
+
+    private var previewMesh: Mesh {
+        var m = startMesh
+        m.append(added)
+        return m
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            if mesh.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Exemples").font(.headline)
-                        ForEach(examples, id: \.self) { ex in
-                            Button {
-                                request = ex
-                                Task { await generate() }
-                            } label: {
-                                Text(ex).frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .buttonStyle(.glass)
-                        }
-                        Label(PartAssistant.isOnDeviceModelAvailable
-                              ? "Compris par Apple Intelligence, sur ton iPhone, hors ligne."
-                              : "Apple Intelligence indisponible : lecture simple de la demande (type de pièce + cotes).",
-                              systemImage: "lock.shield")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 8)
-                    }
-                    .padding(20)
-                }
+            if previewMesh.isEmpty {
+                startScreen
             } else {
                 ZStack(alignment: .top) {
-                    MeshPreview(mesh: mesh, autoRotate: true)
-                    if let s = spec {
-                        Text(s.summary.isEmpty ? s.kind.displayName : s.summary)
-                            .font(.subheadline.weight(.medium))
-                            .padding(.horizontal, 14).padding(.vertical, 8)
-                            .glassEffect(.regular, in: .capsule)
-                            .padding(.top, 8)
+                    MeshPreview(mesh: previewMesh, autoRotate: true, triangleColors: previewColors)
+                    VStack(spacing: 6) {
+                        if let part {
+                            Text(part.name)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .glassEffect(.regular, in: .capsule)
+                        }
+                        if let s = startingPiece {
+                            Text("Départ : \(s.name), \(Measure.mm(s.size.x, decimals: 0)) × \(Measure.mm(s.size.y, decimals: 0)) × \(Measure.mm(s.size.z, decimals: 0))")
+                                .font(.caption)
+                                .padding(.horizontal, 12).padding(.vertical, 6)
+                                .glassEffect(.regular, in: .capsule)
+                        }
                     }
+                    .padding(.top, 8)
                 }
+                partBar
             }
 
-            if let e = error {
+            if let e = error ?? buildError {
                 Label(e, systemImage: "exclamationmark.triangle.fill")
-                    .font(.footnote).foregroundStyle(Theme.warning).padding(.horizontal, 20)
+                    .font(.footnote).foregroundStyle(Theme.warning)
+                    .padding(.horizontal, 20).padding(.top, 6)
+            } else if let note {
+                Label(note, systemImage: "checkmark.circle")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, 20).padding(.top, 6)
             }
-            if !request.trimmingCharacters(in: .whitespaces).isEmpty && !isThinking && (error != nil || !mesh.isEmpty) {
+            if !request.trimmingCharacters(in: .whitespaces).isEmpty && !isThinking {
                 Button("Demander à l'IA en ligne", systemImage: "network") {
                     if let term = SafetyRules.blockedTerm(in: request) { error = SafetyRules.refusal(for: term) } else { showOnline = true }
                 }
                 .font(.subheadline)
                 .padding(.top, 6)
             }
-
-            HStack(spacing: 10) {
-                TextField("Décris la pièce, avec ses cotes", text: $request, axis: .vertical)
-                    .lineLimit(1...4)
-                    .focused($focused)
-                    .padding(14)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 20))
-                Button {
-                    Task { await generate() }
-                } label: {
-                    Image(systemName: isThinking ? "hourglass" : "arrow.up")
-                        .font(.headline)
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(Theme.accent)
-                .disabled(request.trimmingCharacters(in: .whitespaces).isEmpty || isThinking)
-            }
-            .padding(16)
+            promptBar
         }
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Créer")
+        .navigationTitle(project == nil ? "Créer" : "Retravailler")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if !mesh.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") {
-                        context.insert(Project(name: spec?.kind.displayName ?? "Pièce", mode: .create, summary: spec?.summary ?? request, mesh: mesh))
-                        saved = true
-                    }
-                    .disabled(saved)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Exporter", systemImage: "square.and.arrow.up") { showExport = true }
-                }
+        .toolbar { toolbarItems }
+        .onAppear(perform: load)
+        .sheet(isPresented: $showOnline) {
+            OnlineAISheet(kind: "creer", instructions: FreeAssistant.instructions,
+                          prompt: FreeAssistant.prompt(request: request, part: part, start: startingPiece)) { answer in
+                let next = try FreePartCodec.part(fromJSON: answer, original: part)
+                _ = try next.build()
+                apply(next, note: "Pièce mise à jour par l'IA en ligne.")
+                request = ""
             }
         }
-        .sheet(isPresented: $showOnline) {
-            OnlineAISheet(kind: "creer", instructions: OnlineAssistant.specInstructions, prompt: request) { answer in
-                try apply(try OnlineAssistant.spec(fromJSON: answer))
-                error = nil
+        .sheet(isPresented: $showEditor) {
+            if let part {
+                FreePartEditor(part: part) { edited in apply(edited, note: "Cotes modifiées à la main.") }
             }
+        }
+        .sheet(isPresented: $showProjects) {
+            StartProjectPicker { pick in useStart(pick) }
         }
         .sheet(isPresented: $showExport) {
-            ExportPanel(mesh: mesh, name: spec?.kind.displayName ?? "Pièce")
+            ExportPanel(mesh: finalMesh, name: part?.name ?? start?.name ?? "Pièce")
                 .presentationDetents([.medium, .large])
         }
-        .sensoryFeedback(.success, trigger: mesh.triangles.count)
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportModelView.types) { res in
+            importFile(res)
+        }
+        .sensoryFeedback(.success, trigger: part)
     }
 
-    private func generate() async {
+    // MARK: Écran de départ
+
+    private var startScreen: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Crée ce que tu veux").font(.title2.bold())
+                Text("Dis ce que tu veux en une phrase, avec tes cotes. Ou pars d'une pièce que tu as scannée, et dis ce qu'il faut lui ajouter.")
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    GlassButton("Pièce scannée ou projet", systemImage: "cube.transparent") { showProjects = true }
+                    GlassButton("Fichier 3D", systemImage: "folder") { showImporter = true }
+                }
+                Button("Scanner une pièce maintenant", systemImage: "camera.viewfinder") { path.append(Route.capture(.copy)) }
+                    .font(.subheadline)
+                Text("Idées").font(.headline).padding(.top, 6)
+                ForEach(ideas, id: \.self) { idea in
+                    Button {
+                        request = idea
+                        Task { await send() }
+                    } label: {
+                        Text(idea).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.glass)
+                }
+                Text("Points de départ").font(.headline).padding(.top, 6)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
+                    ForEach(FreePart.starters.indices, id: \.self) { i in
+                        Button {
+                            apply(FreePart.starters[i].1, note: "Modifie-le en phrase ou à la main.")
+                        } label: {
+                            Text(FreePart.starters[i].0).font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.glass)
+                    }
+                }
+                Label(PartAssistant.isOnDeviceModelAvailable
+                      ? "Compris par Apple Intelligence, sur ton iPhone, hors ligne. L'IA en ligne reste possible, avec ton accord."
+                      : "Apple Intelligence indisponible : lecture simple de la demande. L'IA en ligne reste possible, avec ton accord.",
+                      systemImage: "lock.shield")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
+            }
+            .padding(20)
+        }
+    }
+
+    // MARK: Barre de la pièce
+
+    private var partBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if part != nil {
+                    Button("Cotes", systemImage: "slider.horizontal.3") { showEditor = true }
+                }
+                if !history.isEmpty {
+                    Button("Annuler", systemImage: "arrow.uturn.backward") { undo() }
+                }
+                if start != nil {
+                    Toggle(isOn: $includeStart) { Label("Garder la pièce de départ", systemImage: "cube") }
+                        .toggleStyle(.button)
+                    Button("Retirer le départ", systemImage: "xmark") { setStart(nil); saved = false }
+                } else {
+                    Button("Partir d'un scan", systemImage: "cube.transparent") { showProjects = true }
+                }
+                if let contour = start?.contour {
+                    Button("Utiliser son contour", systemImage: "scribble") { addContour(contour) }
+                }
+            }
+            .buttonStyle(.glass)
+            .font(.subheadline)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+        }
+    }
+
+    private var promptBar: some View {
+        HStack(spacing: 10) {
+            TextField(part == nil ? "Décris la pièce, avec ses cotes" : "Dis ce qu'il faut changer ou ajouter",
+                      text: $request, axis: .vertical)
+                .lineLimit(1...4)
+                .focused($focused)
+                .padding(14)
+                .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                .submitLabel(.send)
+            Button {
+                Task { await send() }
+            } label: {
+                Image(systemName: isThinking ? "hourglass" : "arrow.up")
+                    .font(.headline)
+                    .frame(width: 30, height: 30)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Theme.accent)
+            .disabled(request.trimmingCharacters(in: .whitespaces).isEmpty || isThinking)
+        }
+        .padding(16)
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        if !finalMesh.isEmpty, buildError == nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") { save() }
+                    .disabled(saved)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Exporter", systemImage: "square.and.arrow.up") { showExport = true }
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private func load() {
+        guard !didLoad else { return }
+        didLoad = true
+        if let project {
+            part = project.freePart
+            if part == nil { setStart(FreeStart(name: project.name, mesh: project.mesh, contour: project.contour)) }
+            rebuild()
+            saved = true
+        } else if let initialStart {
+            setStart(initialStart)
+        } else if let pending = FreeStart.pending {
+            FreeStart.pending = nil
+            setStart(pending)
+        }
+    }
+
+    private func send() async {
+        let text = request.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
         focused = false
-        isThinking = true
         error = nil
-        defer { isThinking = false }
         // Pièces de sécurité refusées avant toute IA (F-49).
-        if let term = SafetyRules.blockedTerm(in: request) {
+        if let term = SafetyRules.blockedTerm(in: text) {
             error = SafetyRules.refusal(for: term)
             return
         }
+        isThinking = true
+        defer { isThinking = false }
         do {
-            try apply(try await PartAssistant().spec(for: request))
+            let assistant = FreeAssistant()
+            if let part {
+                let next = try await assistant.modify(part, with: text, start: startingPiece)
+                apply(next, note: "C'est fait : « \(text) ».")
+            } else {
+                var next = try await assistant.create(text, start: startingPiece)
+                // Sur une pièce de départ, la nouvelle pièce se pose sur son dessus.
+                if let s = startingPiece, includeStart {
+                    for i in next.elements.indices { next.elements[i].z += s.size.z - 0.05 }
+                }
+                apply(next, note: "Retouche-la en phrase (« plus haut de 5 mm ») ou avec « Cotes ».")
+            }
+            request = ""
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    /// La fiche (de l'assistant de l'iPhone ou de l'IA en ligne) devient une pièce aux cotes.
-    private func apply(_ s: PartSpec) throws {
-        var built = try s.build()
-        if s.kind == .roundPlug || s.kind == .rectangularPlug { built = PlugBuilder.printable(built) }
+    private func apply(_ next: FreePart, note: String) {
+        if let part, part != next { history.append(part) }
         withAnimation(Theme.spring) {
-            spec = s
-            mesh = built.placedOnBed()
+            part = next
+            rebuild()
+            self.note = note
+            error = nil
             saved = false
+        }
+    }
+
+    private func undo() {
+        guard let last = history.popLast() else { return }
+        withAnimation(Theme.spring) { part = last; rebuild(); note = "Retour à la version d'avant."; saved = false }
+    }
+
+    private func useStart(_ s: FreeStart) {
+        withAnimation(Theme.spring) { setStart(s); includeStart = true; saved = false }
+        note = s.contour == nil ? "Dis ce qu'il faut ajouter à cette pièce." : "Tu peux aussi « Utiliser son contour » comme forme."
+    }
+
+    private func addContour(_ c: Contour) {
+        let b = c.bounds
+        let size = b.max - b.min
+        let element = FreeElement(shape: .profile, width: size.x, length: size.y, height: 3, profile: c)
+        var next = part ?? FreePart(name: "Pièce sur contour")
+        next.elements.append(element)
+        apply(next, note: "Le contour relevé est devenu une plaque de 3 mm : change-la en phrase ou avec « Cotes ».")
+    }
+
+    private func importFile(_ res: Result<URL, Error>) {
+        do {
+            let url = try res.get()
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            useStart(FreeStart(name: url.deletingPathExtension().lastPathComponent, mesh: try ModelImport.load(url)))
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func save() {
+        let summary = [startingPiece.map { "Sur « \($0.name) »" }, part?.summary].compactMap { $0 }.joined(separator: " : ")
+        if let project {
+            project.freePart = part
+            project.addVersion(reason: "Retouche : \(part?.name ?? "pièce")", settings: nil, feedback: nil, mesh: finalMesh)
+            project.summary = summary
+        } else {
+            let p = Project(name: part?.name ?? start?.name ?? "Pièce", mode: .create, summary: summary, mesh: finalMesh)
+            p.freePart = part
+            context.insert(p)
+        }
+        saved = true
+    }
+}
+
+// MARK: - Choisir la pièce de départ
+
+/// Les projets enregistrés (scans de Copier et Miroir, bouchons, pièces) peuvent servir de départ.
+struct StartProjectPicker: View {
+    let onPick: (FreeStart) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \Project.createdAt, order: .reverse) private var projects: [Project]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if projects.filter({ $0.mode != .house }).isEmpty {
+                    ContentUnavailableView("Aucune pièce enregistrée",
+                                           systemImage: "cube.transparent",
+                                           description: Text("Scanne une pièce dans Copier ou un trou dans Combler, enregistre-la, puis reviens ici."))
+                }
+                ForEach(projects.filter { $0.mode != .house }) { p in
+                    Button {
+                        onPick(FreeStart(name: p.name, mesh: p.mesh, contour: p.contour))
+                        dismiss()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text(p.name)
+                                Text(p.contour != nil ? "\(p.mode.title) · contour relevé" : p.mode.title)
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: p.mode.systemImage).foregroundStyle(Theme.accent)
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
+            .navigationTitle("Pièce de départ")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
+            }
+        }
+    }
+}
+
+// MARK: - Modifier les cotes à la main
+
+struct FreePartEditor: View {
+    @State var part: FreePart
+    let onDone: (FreePart) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var error: String? {
+        do { _ = try part.build(); return nil } catch { return error.localizedDescription }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Nom") { TextField("Nom de la pièce", text: $part.name) }
+                ForEach($part.elements) { $e in
+                    Section {
+                        Picker("Forme", selection: $e.shape) {
+                            ForEach(FreeShape.allCases.filter { $0 != .profile || e.profile != nil }) { Text($0.displayName).tag($0) }
+                        }
+                        MMField(label: widthLabel(e.shape), value: $e.width)
+                        if [.box, .profile].contains(e.shape) { MMField(label: "Longueur", value: $e.length) }
+                        if e.shape == .cone { MMField(label: "Diamètre du haut", value: $e.length) }
+                        MMField(label: e.shape == .threadedRod ? "Longueur" : "Hauteur", value: $e.height)
+                        if e.shape == .box { MMField(label: "Rayon des angles", value: $e.cornerRadius) }
+                        if e.shape == .threadedRod { MMField(label: "Pas du filet", value: $e.pitch) }
+                        DisclosureGroup("Position") {
+                            MMField(label: "x", value: $e.x)
+                            MMField(label: "y", value: $e.y)
+                            MMField(label: "Hauteur de départ (z)", value: $e.z)
+                            MMField(label: "Rotation (°)", value: $e.rotation, unit: "°")
+                            Toggle("Couchée", isOn: $e.lying)
+                        }
+                        if e.shape.acceptsHoles {
+                            ForEach($e.holes) { $h in
+                                DisclosureGroup(holeTitle(h)) {
+                                    MMField(label: "Diamètre", value: $h.diameter)
+                                    MMField(label: "x", value: $h.x)
+                                    MMField(label: "y", value: $h.y)
+                                    Toggle("Débouchant", isOn: Binding(get: { h.depth == nil }, set: { h.depth = $0 ? nil : e.height / 2 }))
+                                    if h.depth != nil {
+                                        MMField(label: "Profondeur", value: Binding(get: { h.depth ?? 0 }, set: { h.depth = $0 }))
+                                    }
+                                    Toggle("Taraudé (pas de vis)", isOn: Binding(get: { h.isThreaded },
+                                                                                 set: { h.threadPitch = $0 ? (FreePart.isoPitch(for: h.diameter) ?? 1) : nil }))
+                                    if h.isThreaded {
+                                        MMField(label: "Pas", value: Binding(get: { h.threadPitch ?? 1 }, set: { h.threadPitch = $0 }))
+                                    }
+                                    Button("Retirer ce trou", role: .destructive) { e.holes.removeAll { $0.id == h.id } }
+                                }
+                            }
+                            Button("Ajouter un trou", systemImage: "circle.dashed") {
+                                e.holes.append(FreeHole(diameter: min(4, e.width / 3)))
+                            }
+                        }
+                        Button("Retirer cette forme", systemImage: "trash", role: .destructive) {
+                            part.elements.removeAll { $0.id == e.id }
+                        }
+                    } header: {
+                        Text(e.summary).textCase(nil)
+                    }
+                }
+                Section {
+                    Menu {
+                        ForEach(FreeShape.allCases.filter { $0 != .profile }) { s in
+                            Button(s.displayName) { addShape(s) }
+                        }
+                    } label: {
+                        Label("Ajouter une forme", systemImage: "plus")
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote).foregroundStyle(Theme.warning)
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.regularMaterial)
+                }
+            }
+            .navigationTitle("Cotes de la pièce")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Appliquer") { onDone(part); dismiss() }.disabled(error != nil)
+                }
+            }
+        }
+    }
+
+    private func widthLabel(_ s: FreeShape) -> String {
+        switch s {
+        case .box, .profile: "Largeur"
+        case .hexagon: "Cote sur plats"
+        case .cone: "Diamètre du bas"
+        default: "Diamètre"
+        }
+    }
+
+    private func holeTitle(_ h: FreeHole) -> String {
+        h.isThreaded ? "Trou taraudé \(FreePart.threadName(diameter: h.diameter, pitch: h.threadPitch ?? 0))" : "Trou Ø \(FreePart.fmt(h.diameter))"
+    }
+
+    /// Nouvelle forme posée sur le dessus de la pièce.
+    private func addShape(_ s: FreeShape) {
+        let top = part.elements.map { $0.z + ($0.lying ? $0.width : $0.height) }.max() ?? 0
+        var e = FreeElement(shape: s, width: 20, length: s == .cone ? 10 : 20, height: s == .dome ? 5 : 10, z: max(0, top - 0.05))
+        if s == .threadedRod { e.width = 8; e.pitch = 1.25 }
+        part.elements.append(e)
+    }
+}
+
+/// Champ de cote en millimètres, au clavier numérique.
+struct MMField: View {
+    let label: String
+    @Binding var value: Double
+    var unit = "mm"
+
+    var body: some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField(label, value: $value, format: .number.precision(.fractionLength(0...2)))
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 90)
+            Text(unit).foregroundStyle(.secondary)
         }
     }
 }
