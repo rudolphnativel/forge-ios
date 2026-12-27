@@ -1,6 +1,7 @@
 import DesignSystem
 import GeometryKit
 import SwiftData
+import StoreKit
 import SwiftUI
 
 /// « Ça rentre ? » (F-17) : après impression, on dit comment la pièce s'emboîte et Forge
@@ -13,6 +14,9 @@ struct FitFeedbackView: View {
     @State private var showExport = false
     @State private var newMesh: Mesh?
     @State private var showRub = false
+    @Environment(\.requestReview) private var requestReview
+    /// L'avis n'est demandé qu'après un « Pile », et au plus une fois tous les 60 jours (F-45).
+    @AppStorage("dernierAvisDemande") private var lastReviewAsked: Double = 0
 
     private let mainChoices: [FitFeedback] = [.tooTight, .perfect, .tooLoose]
     private let otherChoices: [FitFeedback] = [.clipLoose, .brokeLayers, .brokeElsewhere]
@@ -94,6 +98,15 @@ struct FitFeedbackView: View {
                 }
             }
         }
+        if project.versions.last?.feedback == .perfect {
+            ShareLink(item: shareText,
+                      subject: Text("Une pièce faite avec Forge"),
+                      preview: SharePreview(project.name)) {
+                Label("Partager cette réussite", systemImage: "square.and.arrow.up")
+                    .frame(maxWidth: .infinity, minHeight: 56)
+            }
+            .buttonStyle(.glass)
+        }
         if newMesh != nil {
             PrimaryButton("Exporter la version \(project.currentVersion.number)", systemImage: "square.and.arrow.up") { showExport = true }
         }
@@ -133,6 +146,22 @@ struct FitFeedbackView: View {
         }
     }
 
+    /// Texte partagé : le nom du projet, la version et le jeu qui a marché. Aucune photo, aucun scan.
+    private var shareText: String {
+        let jeu = project.plugSettings.map { Measure.mm($0.clearance) } ?? "–"
+        return "\(project.name) : imprimée avec Forge, elle rentre pile du premier coup à la version \(project.currentVersion.number) (jeu \(jeu))."
+    }
+
+    private func askForReviewIfDue() {
+        let now = Date().timeIntervalSince1970
+        guard now - lastReviewAsked > 60 * 24 * 3600 else { return }
+        lastReviewAsked = now
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            requestReview()
+        }
+    }
+
     private func choose(_ f: FitFeedback) {
         guard let contour = project.contour, let settings = project.plugSettings else { return }
         let history = project.versions.compactMap(\.feedback)
@@ -148,6 +177,7 @@ struct FitFeedbackView: View {
             Workshop.current = w
             project.addVersion(reason: "Pile : réglages validés", settings: settings, feedback: f, mesh: project.mesh)
             withAnimation(Theme.spring) { result = adjustment }
+            askForReviewIfDue()
             return
         }
         guard adjustment.settings != settings else {
