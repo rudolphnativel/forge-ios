@@ -73,7 +73,8 @@ struct FitFeedbackView: View {
             }
             .sheet(isPresented: $showExport) {
                 if let m = newMesh {
-                    ExportPanel(mesh: m, name: project.fileName).presentationDetents([.medium, .large])
+                    ExportPanel(mesh: m, name: project.fileName,
+                                recipe: project.plugSettings.map { Recipe.code(version: project.currentVersion.number, clearance: $0.clearance) }).presentationDetents([.medium, .large])
                 }
             }
         }

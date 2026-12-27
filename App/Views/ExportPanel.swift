@@ -12,6 +12,11 @@ struct ExportPanel: View {
     /// Bouchon : `false` ou `true` (clipsé) pour joindre la fiche de réglages (F-20) ; `nil` sinon.
     var plugSnapFit: Bool? = nil
     var variant: PartVariant = .standard
+    /// Code de recette à graver en relief sur le bout de la pièce (F-24), pour un bouchon.
+    var recipe: String? = nil
+    /// Avertissement propre à la pièce, montré avant l'export (poupée : petits morceaux).
+    var warning: String? = nil
+    @State private var engrave = false
     @AppStorage("usagePiece") private var use: PartUse = .home
 
     enum Choice: Hashable, Identifiable {
@@ -90,6 +95,23 @@ struct ExportPanel: View {
                     }
                 }
 
+                if let code = recipe, canEngrave {
+                    Section {
+                        Toggle(isOn: $engrave) {
+                            Label("Graver la recette « \(code) »", systemImage: "number")
+                        }
+                        .tint(Theme.accent)
+                    } footer: {
+                        Text("Un petit code en relief sur le dessus de la pièce : il dit la version et le jeu, pour refaire la pièce même sans l'app. À éviter si le trou est borgne.")
+                    }
+                }
+
+                if let warning {
+                    Section {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                }
+
                 Section {
                     Label(SafetyRules.exportReminder, systemImage: "exclamationmark.shield")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -132,7 +154,24 @@ struct ExportPanel: View {
             quality = await Task.detached(priority: .userInitiated) { MeshQuality.check(input) }.value
             write()
         }
+        .onChange(of: engrave) { if quality != nil { write() } }
         .task(id: choice) { if quality != nil { write() } }
+    }
+
+    /// Le code tient-il sur le bout de la pièce ?
+    private var canEngrave: Bool {
+        guard let code = recipe else { return false }
+        let s = mesh.size
+        return Recipe.width(of: code) < 0.7 * min(s.x, s.y) && s.z > 2
+    }
+
+    /// La pièce nettoyée, avec le code en relief si demandé. Le code est ajouté après le contrôle
+    /// de qualité : ses plots, petits et séparés, seraient sinon retirés comme des débris.
+    private func withRecipe(_ m: Mesh) -> Mesh {
+        guard engrave, let code = recipe, canEngrave, let b = m.bounds else { return m }
+        let top = b.max.z
+        let center = Vec3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, 0)
+        return m.appending(Recipe.emboss(code, base: top).translated(by: center))
     }
 
     @ViewBuilder private var qualitySection: some View {
@@ -171,7 +210,7 @@ struct ExportPanel: View {
         let ext: String
         switch choice {
         case .plain(let f):
-            data = MeshExporter.data(for: q.mesh, format: f, name: base); ext = f.fileExtension
+            data = MeshExporter.data(for: withRecipe(q.mesh), format: f, name: base); ext = f.fileExtension
         case .colored3MF:
             guard let part = multiColor else { return }
             data = MeshExporter.threeMF(part, name: base); ext = "3mf"
@@ -215,6 +254,24 @@ struct ProjectDetailView: View {
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
+                        Card {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label("Carnet", systemImage: "car").font(.headline)
+                                TextField("Véhicule, machine ou client (ex. Ma Clio)", text: Binding(
+                                    get: { project.vehicle ?? "" },
+                                    set: { project.vehicle = $0.isEmpty ? nil : $0 }))
+                                    .textFieldStyle(.roundedBorder)
+                                Text("Range ici les pièces fragiles encore intactes : le jour où l'une casse, tu la retrouves et tu imprimes.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        NavigationLink { MountingSheetView(project: project) } label: {
+                            Label("Fiche de pose", systemImage: "list.bullet.clipboard")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain)
                         if project.canAdjustFit {
                             PrimaryButton("Ça rentre ?", systemImage: "hand.point.up.left") { showFit = true }
                         }
@@ -244,7 +301,9 @@ struct ProjectDetailView: View {
                 }
             }
             .sheet(isPresented: $showExport) {
-                ExportPanel(mesh: mesh, name: project.fileName).presentationDetents([.medium, .large])
+                ExportPanel(mesh: mesh, name: project.fileName,
+                            recipe: project.plugSettings.map { Recipe.code(version: project.currentVersion.number, clearance: $0.clearance) })
+                    .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showFit) {
                 FitFeedbackView(project: project).presentationDetents([.large])
@@ -257,7 +316,7 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.004.00"
+    static let trialVersion = "v0.005.00"
 }
 
 /// Réglages : apparence et informations.
@@ -280,6 +339,14 @@ struct SettingsView: View {
                     WorkshopView()
                 } label: {
                     Label("Mon atelier : imprimante, matière, plaque test", systemImage: "printer")
+                }
+                Section {
+                    NavigationLink { BackupView() } label: {
+                        Label("Sauvegarder ou restaurer mes projets", systemImage: "externaldrive")
+                    }
+                    NavigationLink { HelpView() } label: {
+                        Label("Aide et signaler un problème", systemImage: "questionmark.circle")
+                    }
                 }
                 PrivacySettings()
                 Section("À savoir") {

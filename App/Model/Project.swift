@@ -93,6 +93,8 @@ final class Project {
     var versionsData: Data?
     /// Matière choisie dans Mon atelier au moment de la création.
     var material: String?
+    /// Carnet du véhicule (F-26) : la voiture, la moto ou le client à qui appartient la pièce.
+    var vehicle: String?
 
     init(name: String, mode: WorkMode, summary: String, mesh: Mesh) {
         self.name = name

@@ -150,7 +150,8 @@ struct AtelierView: View {
         }
         .sheet(isPresented: $showLifeSize) { LifeSizeView(contour: contour.offset(by: -settings.clearance)) }
         .sheet(isPresented: $showExport) {
-            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName, plugSnapFit: settings.snapFit, variant: variant)
+            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName, plugSnapFit: settings.snapFit, variant: variant,
+                        recipe: Recipe.code(version: 1, clearance: settings.clearance))
                 .presentationDetents([.medium, .large])
         }
         .alert("Corriger la largeur du trou", isPresented: $showCorrection) {

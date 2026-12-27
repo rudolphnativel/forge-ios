@@ -114,7 +114,8 @@ struct BodyModelView: View {
         .onChange(of: body3D) { if body3D != .human, use == .doll { use = .print } }
         .sheet(isPresented: $showExport) {
             if let part = printPart {
-                ExportPanel(mesh: part.mesh, name: use == .doll ? "Poupee" : "Figurine", multiColor: part).presentationDetents([.medium, .large])
+                ExportPanel(mesh: part.mesh, name: use == .doll ? "Poupee" : "Figurine", multiColor: part,
+                            warning: use == .doll ? "Petits morceaux : pas pour les moins de 3 ans." : nil).presentationDetents([.medium, .large])
             }
         }
     }

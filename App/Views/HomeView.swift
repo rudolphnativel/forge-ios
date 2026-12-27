@@ -9,6 +9,9 @@ struct HomeView: View {
     @Environment(\.modelContext) private var context
     @State private var path = NavigationPath()
     @State private var showSettings = false
+    @State private var search = ""
+    @AppStorage("triParNom") private var sortByName = false
+    @AppStorage("derniereSauvegarde") private var lastBackup: Double = 0
 
     private let columns = [GridItem(.adaptive(minimum: 160), spacing: 14)]
 
@@ -20,9 +23,29 @@ struct HomeView: View {
                     if projects.isEmpty {
                         emptyState
                     } else {
+                        if needsBackupReminder {
+                            Button { showSettings = true } label: {
+                                Label("Pense à sauvegarder tes projets : l'app d'essai doit être réinstallée tous les 7 jours. Réglages › Sauvegarder.",
+                                      systemImage: "externaldrive.badge.exclamationmark")
+                                    .font(.subheadline).multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(14)
+                                    .glassEffect(.regular.tint(Theme.accent.opacity(0.15)), in: .rect(cornerRadius: 16))
+                            }
+                            .buttonStyle(.plain)
+                        }
                         Text("Mes projets").font(.title3.bold())
+                        if !vehicles.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack {
+                                    ForEach(vehicles, id: \.self) { v in
+                                        Button(v, systemImage: "car") { search = v }.buttonStyle(.glass)
+                                    }
+                                }
+                            }
+                        }
                         LazyVGrid(columns: columns, spacing: 14) {
-                            ForEach(projects) { project in
+                            ForEach(filtered) { project in
                                 NavigationLink(value: Route.project(project.persistentModelID)) {
                                     ProjectCard(project: project)
                                 }
@@ -41,7 +64,16 @@ struct HomeView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Forge")
+            .searchable(text: $search, prompt: "Chercher un projet ou un véhicule")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("Trier", systemImage: "arrow.up.arrow.down") {
+                        Picker("Trier", selection: $sortByName) {
+                            Text("Plus récents").tag(false)
+                            Text("Par nom").tag(true)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Réglages", systemImage: "gearshape") { showSettings = true }
                 }
@@ -67,6 +99,26 @@ struct HomeView: View {
             Text("Le bouchon, le cache ou la pièce qui manque, aux bonnes cotes.")
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Recherche (F-40) : nom, description ou véhicule.
+    private var filtered: [Project] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        let sorted = sortByName ? projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : projects
+        guard !q.isEmpty else { return sorted }
+        return sorted.filter {
+            $0.name.localizedStandardContains(q) || $0.summary.localizedStandardContains(q) || ($0.vehicle ?? "").localizedStandardContains(q)
+        }
+    }
+
+    /// Carnets du véhicule (F-26) : un bouton par véhicule nommé.
+    private var vehicles: [String] {
+        Array(Set(projects.compactMap { $0.vehicle?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
+    }
+
+    /// Rappel de sauvegarde (F-39) : jamais faite, ou plus vieille que 5 jours.
+    private var needsBackupReminder: Bool {
+        Date().timeIntervalSince1970 - lastBackup > 5 * 86_400
     }
 
     /// Projet exemple (F-02) : un bouchon de 20 mm, pour essayer « Ça rentre ? » sans rien scanner.
