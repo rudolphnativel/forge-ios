@@ -84,6 +84,16 @@ struct PhotoFigurineView: View {
         .task(id: BuildKey(settings: settings, filaments: filaments, hasSubject: subject != nil, method: method,
                            aiCount: aiRaw?.mesh.triangles.count ?? 0, turnsX: turnsX, turnsZ: turnsZ)) { await rebuild() }
         .onChange(of: method) { startAIIfPossible() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            // L'iPhone manque de mémoire : on arrête proprement plutôt que de planter.
+            guard aiTask != nil else { return }
+            aiTask?.cancel()
+            aiTask = nil
+            aiProgress.value = nil
+            Task { await TripoSREngine.shared.unload() }
+            error = "L'iPhone manque de mémoire pour l'IA en ce moment. Réessaie dans un instant, ou utilise la méthode Silhouette."
+            method = .silhouette
+        }
         .onChange(of: store.state) { startAIIfPossible() }
         .fullScreenCover(isPresented: $showLiDAR) {
             LiDARPhotoView { image, depth in Task { await useLiDARPhoto(image, depth) } }
