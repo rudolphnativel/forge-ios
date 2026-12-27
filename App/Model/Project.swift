@@ -9,11 +9,14 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
     case mirror    // Miroir : jumeau symétrique d'une pièce
     case copy      // Copier : pièce à l'identique
     case create    // Créer : pièce décrite en français
-    case photo     // Photo → 3D : figurine extrapolée d'une photo, en couleurs
+    case photo     // Ancien mode Photo → 3D, retiré le 27/12 : gardé pour relire les anciens projets
     case body      // Personne ou animal : figurine à imprimer ou personnage à animer
     case scene     // Décor : pièce, garage ou objet scanné pour un jeu vidéo
 
     var id: String { rawValue }
+
+    /// Les modes proposés à l'accueil.
+    static var offered: [WorkMode] { allCases.filter { $0 != .photo } }
 
     var title: String {
         switch self {

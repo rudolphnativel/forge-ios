@@ -34,7 +34,8 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 - Fait : description → fiche technique (Foundation Models ou règles) → pièce paramétrique.
 - À faire : service CAO (build123d) + Claude pour les pièces libres, STEP.
 
-### Photo → 3D (ajouté le 2026-12-21)
+### Photo → 3D (ajouté le 2026-12-21, retiré le 2026-12-27)
+- Retiré le 2026-12-27 à la demande de Rudolph : une seule photo ne donne pas une vraie pièce, le LiDAR n'y servait presque pas, et le modèle d'IA de 840 Mo saturait la mémoire de l'iPhone. Le scan multi-photos + LiDAR, c'est le mode Copier.
 - Fait : détourage du sujet sur l'iPhone (Vision), volume extrapolé à partir de la silhouette (face cachée = reflet arrondi de la face visible), couleurs de la photo, socle, hauteur réglable.
 - Fait : méthode « IA fidèle » avec TripoSR embarqué en Core ML (Neural Engine, aucune dépendance) : photo détourée et cadrée 512 × 512, triplan, surface fermée par tétraèdres marchants (GeometryKit), couleur par triangle, boutons Relever/Tourner, modèle de 840 Mo téléchargé au premier usage puis compilé sur l'iPhone, ou importé depuis Fichiers.
 - À vérifier sur l'iPhone : temps de calcul, mémoire, sens de la pièce à la sortie du réseau, qualité des couleurs. Si la forme est trop grossière, monter la grille (112 → 160) ; SF3D reste une piste si un moteur fiable existe.
@@ -46,7 +47,7 @@ https://claude.ai/artifact/UZdRDbf8966zhXAhCAyntz
 ### Personne ou animal, décor pour jeu vidéo (ajouté le 2026-12-22)
 - Fait : mode « Personne ou animal » : scan en tournant autour (Object Capture) ou scan importé ; usage Imprimer (hauteur, socle, couleurs par filament, 3MF) ou Animer (maillage allégé, squelette posé automatiquement pour une personne ou un animal à quatre pattes, poids des os, export .glb pour Blender, Unity, Unreal, Godot, Mixamo).
 - Fait : mode « Décor pour jeu vidéo » : balayage LiDAR d'une pièce ou d'un objet, couleurs tirées des images de la caméra, allègement (léger, moyen, fin), export .glb en mètres.
-- Fait (2026-12-22) : squelette avec doigts (5 par main), mâchoire et yeux ; animal avec queue et mâchoire. Animations incluses dans le .glb : repos, marche, salut (personne), repos, marche (animal). Personnages gardés dans l'app (Documents/Personnages) et posés d'un toucher sur le sol d'un décor scanné : une seule scène .glb (décor + personnages animés). Animal pris en photo → « Animer ce modèle ».
+- Fait (2026-12-22) : squelette avec doigts (5 par main), mâchoire et yeux ; animal avec queue et mâchoire. Animations incluses dans le .glb : repos, marche, salut (personne), repos, marche (animal). Personnages gardés dans l'app (Documents/Personnages) et posés d'un toucher sur le sol d'un décor scanné : une seule scène .glb (décor + personnages animés).
 - À faire : plan propre des murs avec RoomPlan, textures (au lieu des couleurs par sommet), plus d'animations (course, saut, attaque), retargeting vers les squelettes standard (Mixamo, Unreal).
 
 ### Poupée à partir d'une personne scannée (ajouté le 2026-12-22, demande de Rudolph)

@@ -10,7 +10,7 @@ struct ModePickerView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                ForEach(WorkMode.allCases) { mode in
+                ForEach(WorkMode.offered) { mode in
                     Button {
                         tapped = mode
                         open(mode)
@@ -43,7 +43,7 @@ struct ModePickerView: View {
         case .create:
             path.append(Route.create)
         case .photo:
-            path.append(Route.photo)
+            break
         case .body:
             path.append(Route.bodySource)
         case .scene:

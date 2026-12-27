@@ -6,6 +6,11 @@ import SwiftUI
 struct ForgeApp: App {
     @AppStorage("apparence") private var appearance: Appearance = .light
 
+    init() {
+        // Le mode Photo → 3D a été retiré : on libère la place de son modèle d'IA (environ 1,7 Go).
+        try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "Models/triposr"))
+    }
+
     var body: some Scene {
         WindowGroup {
             HomeView()
