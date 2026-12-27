@@ -39,6 +39,13 @@ public struct FitAdjustment: Sendable, Equatable {
     public var needsMeasurement: Bool
     /// Conseil d'impression (orientation, matière) sans changement de forme.
     public var printAdvice: String?
+
+    public init(settings: PlugSettings, message: String, needsMeasurement: Bool, printAdvice: String? = nil) {
+        self.settings = settings
+        self.message = message
+        self.needsMeasurement = needsMeasurement
+        self.printAdvice = printAdvice
+    }
 }
 
 /// Règles de correction (spécification, partie 7). Toutes les cotes en millimètres.

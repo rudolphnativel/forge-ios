@@ -135,6 +135,11 @@ final class Project {
     /// Nom de fichier parlant : « bouchon-20-mm_v2 ».
     var fileName: String { "\(name)_v\(currentVersion.number)" }
 
+    /// Remplace le contour du trou (retouche au feutre) ; la version précédente reste dans l'historique.
+    func updateContour(_ c: Contour) {
+        contourData = try? JSONEncoder().encode(c)
+    }
+
     /// Ajoute une version : la pièce et ses réglages changent, l'historique reste.
     func addVersion(reason: String, settings: PlugSettings?, feedback: FitFeedback?, mesh: Mesh) {
         var list = versions

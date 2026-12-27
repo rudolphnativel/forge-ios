@@ -21,12 +21,21 @@ struct SavedCharacter: Codable, Identifiable, Sendable {
     }
 }
 
-/// Fichiers `.forgechar` rangés dans Documents/Personnages (visibles dans l'app Fichiers).
+/// Fichiers `.forgechar` rangés dans le dossier privé de l'app (Application Support/Personnages).
 enum CharacterStore {
     static let fileExtension = "forgechar"
 
+    /// Les scans de personnes restent hors de l'app Fichiers (F-48) : dossier privé de l'app.
+    /// Un ancien dossier Documents/Personnages est déplacé ici au premier accès.
     static var directory: URL {
-        URL.documentsDirectory.appending(path: "Personnages", directoryHint: .isDirectory)
+        let hidden = URL.applicationSupportDirectory.appending(path: "Personnages", directoryHint: .isDirectory)
+        let old = URL.documentsDirectory.appending(path: "Personnages", directoryHint: .isDirectory)
+        let fm = FileManager.default
+        if fm.fileExists(atPath: old.path), !fm.fileExists(atPath: hidden.path) {
+            try? fm.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
+            try? fm.moveItem(at: old, to: hidden)
+        }
+        return hidden
     }
 
     @discardableResult

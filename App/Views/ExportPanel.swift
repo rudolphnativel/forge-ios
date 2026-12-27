@@ -11,6 +11,7 @@ struct ExportPanel: View {
     var multiColor: MultiColorPart? = nil
     /// Bouchon : `false` ou `true` (clipsé) pour joindre la fiche de réglages (F-20) ; `nil` sinon.
     var plugSnapFit: Bool? = nil
+    var variant: PartVariant = .standard
     @AppStorage("usagePiece") private var use: PartUse = .home
 
     enum Choice: Hashable, Identifiable {
@@ -71,7 +72,7 @@ struct ExportPanel: View {
                 }
 
                 if let snap = plugSnapFit {
-                    let sheet = PrintSheet.plug(use: use, snapFit: snap)
+                    let sheet = variant.adapt(PrintSheet.plug(use: use, snapFit: snap))
                     Section {
                         Picker("Où sera la pièce ?", selection: $use) {
                             ForEach(PartUse.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -87,6 +88,11 @@ struct ExportPanel: View {
                     } header: {
                         Text("Matière et réglages")
                     }
+                }
+
+                Section {
+                    Label(SafetyRules.exportReminder, systemImage: "exclamationmark.shield")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
 
                 Section("Contrôle") {
@@ -251,7 +257,7 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.002.00"
+    static let trialVersion = "v0.003.00"
 }
 
 /// Réglages : apparence et informations.
@@ -275,6 +281,7 @@ struct SettingsView: View {
                 } label: {
                     Label("Mon atelier : imprimante, matière, plaque test", systemImage: "printer")
                 }
+                PrivacySettings()
                 Section("À savoir") {
                     Label("Toutes les cotes sont en millimètres.", systemImage: "ruler")
                     Label("Surfaces noires, brillantes ou chromées : un spray matifiant améliore beaucoup le scan.", systemImage: "sparkles")

@@ -95,6 +95,7 @@ struct MeasurementPlanView: View {
 /// Dessin du contour avec la flèche de mesure sur la plus grande largeur.
 struct ContourSketch: View {
     let contour: Contour
+    var showArrow = true
 
     var body: some View {
         Canvas { ctx, size in
@@ -112,6 +113,7 @@ struct ContourSketch: View {
                 path.closeSubpath()
             }
             ctx.stroke(path, with: .color(.primary), lineWidth: 2)
+            guard showArrow else { return }
             let y = cy
             let left = CGPoint(x: cx - w * s / 2, y: y), right = CGPoint(x: cx + w * s / 2, y: y)
             var arrow = Path()
@@ -183,5 +185,72 @@ struct ImprintGuide: View {
         }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets())
+    }
+}
+
+/// Le feutre (F-18) : on touche sur le dessin l'endroit où la pièce frotte.
+/// Astuce affichée : passe du feutre sur la pièce, essaie-la, et regarde où le feutre s'est effacé.
+struct RubSpotView: View {
+    let contour: Contour
+    let onSpot: (Vec2) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var spot: Vec2?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 14) {
+                Text("Passe du feutre sur le bord de la pièce, essaie-la, puis retire-la : là où le feutre s'est effacé, ça frotte. Touche cet endroit sur le dessin.")
+                    .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 20)
+                GeometryReader { geo in
+                    let map = SketchMapping(contour: contour, size: geo.size)
+                    ZStack {
+                        ContourSketch(contour: contour, showArrow: false)
+                        if let s = spot {
+                            Circle().stroke(Theme.accent, lineWidth: 3)
+                                .frame(width: 10 * map.scale, height: 10 * map.scale)
+                                .position(map.point(s))
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { location in spot = map.nearestContourPoint(to: location) }
+                }
+                PrimaryButton("Retirer 0,1 mm ici", systemImage: "scissors") {
+                    if let s = spot { onSpot(s) }
+                    dismiss()
+                }
+                .disabled(spot == nil)
+                .padding(.horizontal, 20).padding(.bottom, 12)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Où ça frotte ?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
+        }
+    }
+}
+
+/// Passage des millimètres du contour aux points du dessin (même cadrage que `ContourSketch`).
+struct SketchMapping {
+    let contour: Contour
+    let size: CGSize
+
+    var scale: Double {
+        let b = contour.bounds
+        let w = max(b.max.x - b.min.x, 1), h = max(b.max.y - b.min.y, 1)
+        return min(size.width * 0.8 / w, size.height * 0.7 / h)
+    }
+
+    private var center: Vec2 {
+        let b = contour.bounds
+        return Vec2((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2)
+    }
+
+    func point(_ p: Vec2) -> CGPoint {
+        CGPoint(x: size.width / 2 + (p.x - center.x) * scale, y: size.height / 2 - (p.y - center.y) * scale)
+    }
+
+    func nearestContourPoint(to location: CGPoint) -> Vec2? {
+        let p = Vec2(center.x + (location.x - size.width / 2) / scale, center.y - (location.y - size.height / 2) / scale)
+        return contour.points.min { $0.distance(to: p) < $1.distance(to: p) }
     }
 }

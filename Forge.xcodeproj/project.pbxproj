@@ -206,6 +206,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Forge;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Forge utilise la caméra et le LiDAR pour scanner l’objet, le trou, la personne, l’animal ou la salle à reproduire.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Forge utilise Face ID pour protéger tes scans de personnes et de maisons.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -237,6 +238,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = Forge;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Forge utilise la caméra et le LiDAR pour scanner l’objet, le trou, la personne, l’animal ou la salle à reproduire.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Forge utilise Face ID pour protéger tes scans de personnes et de maisons.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (

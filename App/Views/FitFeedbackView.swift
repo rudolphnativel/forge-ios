@@ -12,6 +12,7 @@ struct FitFeedbackView: View {
     @State private var error: String?
     @State private var showExport = false
     @State private var newMesh: Mesh?
+    @State private var showRub = false
 
     private let mainChoices: [FitFeedback] = [.tooTight, .perfect, .tooLoose]
     private let otherChoices: [FitFeedback] = [.clipLoose, .brokeLayers, .brokeElsewhere]
@@ -39,6 +40,11 @@ struct FitFeedbackView: View {
                                 .tint(f == .perfect ? Theme.success : Theme.accent)
                             }
                         }
+                        Button { showRub = true } label: {
+                            Label("Ça frotte à un endroit : montre où", systemImage: "pencil.tip")
+                                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                        }
+                        .buttonStyle(.glass)
                         Text("Autre souci").font(.headline).padding(.top, 6)
                         ForEach(otherChoices, id: \.self) { f in
                             Button { choose(f) } label: {
@@ -59,6 +65,11 @@ struct FitFeedbackView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } }
+            }
+            .sheet(isPresented: $showRub) {
+                if let c = project.contour {
+                    RubSpotView(contour: c) { spot in relieve(at: spot) }
+                }
             }
             .sheet(isPresented: $showExport) {
                 if let m = newMesh {
@@ -99,6 +110,25 @@ struct FitFeedbackView: View {
         case .clipLoose: "paperclip"
         case .brokeLayers: "square.stack.3d.up.slash"
         case .brokeElsewhere: "bolt.trianglebadge.exclamationmark"
+        }
+    }
+
+    /// Le feutre (F-18) : retrait local de 0,1 mm là où ça frotte, sur 5 mm autour.
+    private func relieve(at spot: Vec2) {
+        guard let contour = project.contour, let settings = project.plugSettings else { return }
+        let relieved = contour.relieved(near: spot, radius: 5, amount: 0.1)
+        do {
+            let plug = try PlugBuilder.build(hole: relieved, settings: settings, smoothing: project.smoothing ?? 0)
+            let printable = PlugBuilder.printable(plug)
+            project.updateContour(relieved)
+            project.addVersion(reason: "Ça frotte : 0,1 mm retiré à un endroit", settings: settings, feedback: nil, mesh: printable)
+            newMesh = printable
+            error = nil
+            withAnimation(Theme.spring) {
+                result = FitAdjustment(settings: settings, message: "0,1 mm retiré seulement là où ça frotte. Le reste ne bouge pas.", needsMeasurement: false)
+            }
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

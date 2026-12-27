@@ -26,6 +26,8 @@ struct AtelierView: View {
     @State private var measured: Bool
     @State private var showPlan = false
     @State private var showLifeSize = false
+    /// Variante : normale, dépannage rapide ou fusible (F-21, F-22).
+    @State private var variant: PartVariant = .standard
 
     init(source: AtelierSource, path: Binding<NavigationPath>) {
         self.source = source
@@ -59,6 +61,11 @@ struct AtelierView: View {
                     } else if let s = aiSummary {
                         Label(s, systemImage: "sparkles").font(.subheadline).foregroundStyle(.secondary)
                     }
+                    Picker("Variante", selection: $variant) {
+                        ForEach(PartVariant.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(variant.explanation).font(.footnote).foregroundStyle(.secondary)
                     MillimeterSlider("Jeu (de chaque côté)", value: $settings.clearance, in: 0...1, step: 0.05)
                     MillimeterSlider("Profondeur", value: $settings.depth, in: 1...40, step: 0.5)
                     MillimeterSlider("Lèvre (0 = affleurant)", value: $settings.lipWidth, in: 0...8, step: 0.5)
@@ -119,10 +126,15 @@ struct AtelierView: View {
             }
         }
         .onChange(of: settings) { rebuild() }
+        .onChange(of: variant) { _, v in
+            if v == .fuse { settings = PartVariant.fuse.adapt(settings) } else { rebuild() }
+        }
         .onChange(of: contour) { rebuild() }
         .task {
             rebuild()
-            if !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty {
+            if let term = SafetyRules.blockedTerm(in: source.instruction) {
+                error = SafetyRules.refusal(for: term)
+            } else if !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty {
                 isThinking = true
                 let fit = await PartAssistant().fit(for: source.instruction, base: settings)
                 withAnimation(Theme.spring) {
@@ -138,7 +150,7 @@ struct AtelierView: View {
         }
         .sheet(isPresented: $showLifeSize) { LifeSizeView(contour: contour.offset(by: -settings.clearance)) }
         .sheet(isPresented: $showExport) {
-            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName, plugSnapFit: settings.snapFit)
+            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName, plugSnapFit: settings.snapFit, variant: variant)
                 .presentationDetents([.medium, .large])
         }
         .alert("Corriger la largeur du trou", isPresented: $showCorrection) {

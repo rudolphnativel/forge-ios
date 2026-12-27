@@ -20,6 +20,7 @@ struct ForgeApp: App {
                 .preferredColorScheme(appearance.colorScheme)
                 .dynamicTypeSize(garage ? .xxxLarge : .large)
                 .controlSize(garage ? .extraLarge : .regular)
+                .privacyLock()
         }
         .modelContainer(for: Project.self)
     }
