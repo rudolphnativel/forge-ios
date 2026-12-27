@@ -117,7 +117,7 @@ struct PhotoFigurineView: View {
                 ProgressView(value: p).tint(Theme.accent).padding(.horizontal, 40)
                 Text(p < 0.1 ? "Chargement de l'IA en mémoire…" : p < 0.2 ? "L'IA regarde la photo…" : "L'IA construit le volume… \(Int(p * 100)) %")
                     .foregroundStyle(.secondary)
-                Text(p < 0.1 ? "La première fois peut prendre une à deux minutes, ensuite c'est immédiat. Garde l'app ouverte."
+                Text(p < 0.1 ? "Quelques secondes. Garde l'app ouverte."
                              : "Garde l'app ouverte.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 30)
                 Button("Annuler", role: .cancel) { aiTask?.cancel(); aiTask = nil; aiProgress.value = nil; method = .silhouette }

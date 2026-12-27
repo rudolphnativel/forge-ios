@@ -135,7 +135,6 @@ final class TripoSRModelStore {
             try? FileManager.default.removeItem(at: source)
         }
         // Chargement en mémoire tout de suite : la première photo n'attend plus.
-        await TripoSREngine.shared.warmUp()
         state = TripoSRFiles.isInstalled ? .ready : .failed(StoreError.missingFiles.localizedDescription)
     }
 
@@ -260,9 +259,12 @@ actor TripoSREngine {
 
         // 1. Photo → triplan. Le modèle (800 Mo) est gardé chargé entre deux photos.
         progress(0.02)
-        let model = try loadedEncoder()
         progress(0.1)
+        // L'encodeur (800 Mo) est chargé le temps d'une photo puis libéré : l'iPhone
+        // manquait de mémoire quand il restait en place pendant le reste du calcul.
         let triplane: MLFeatureValue = try autoreleasepool {
+            let model = try loadedEncoder()
+            defer { encoder = nil }
             guard let (inName, inDesc) = model.modelDescription.inputDescriptionsByName.first,
                   let constraint = inDesc.multiArrayConstraint,
                   let outName = model.modelDescription.outputDescriptionsByName.keys.first
