@@ -3,12 +3,15 @@ import GeometryKit
 import SwiftData
 import SwiftUI
 
-/// Accueil : les projets, et un grand bouton « Nouvelle pièce ».
+/// Accueil : les projets, et un grand bouton « Fabriquer ».
 struct HomeView: View {
     @Query(sort: \Project.createdAt, order: .reverse) private var projects: [Project]
     @Environment(\.modelContext) private var context
     @State private var path = NavigationPath()
     @State private var showSettings = false
+    @State private var search = ""
+    @AppStorage("triParNom") private var sortByName = false
+    @AppStorage("derniereSauvegarde") private var lastBackup: Double = 0
 
     private let columns = [GridItem(.adaptive(minimum: 160), spacing: 14)]
 
@@ -20,10 +23,30 @@ struct HomeView: View {
                     if projects.isEmpty {
                         emptyState
                     } else {
-                        Text("Mes pièces").font(.title3.bold())
+                        if needsBackupReminder {
+                            Button { showSettings = true } label: {
+                                Label("Pense à sauvegarder tes projets : l'app d'essai doit être réinstallée tous les 7 jours. Réglages › Sauvegarder.",
+                                      systemImage: "externaldrive.badge.exclamationmark")
+                                    .font(.subheadline).multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(14)
+                                    .glassEffect(.regular.tint(Theme.accent.opacity(0.15)), in: .rect(cornerRadius: 16))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text("Mes projets").font(.title3.bold())
+                        if !vehicles.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack {
+                                    ForEach(vehicles, id: \.self) { v in
+                                        Button(v, systemImage: "car") { search = v }.buttonStyle(.glass)
+                                    }
+                                }
+                            }
+                        }
                         LazyVGrid(columns: columns, spacing: 14) {
-                            ForEach(projects) { project in
-                                NavigationLink(value: Route.project(project.persistentModelID)) {
+                            ForEach(filtered) { project in
+                                NavigationLink(value: project.mode == .house ? Route.house(project.persistentModelID) : Route.project(project.persistentModelID)) {
                                     ProjectCard(project: project)
                                 }
                                 .buttonStyle(.plain)
@@ -41,13 +64,22 @@ struct HomeView: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Forge")
+            .searchable(text: $search, prompt: "Chercher un projet ou un véhicule")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu("Trier", systemImage: "arrow.up.arrow.down") {
+                        Picker("Trier", selection: $sortByName) {
+                            Text("Plus récents").tag(false)
+                            Text("Par nom").tag(true)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Réglages", systemImage: "gearshape") { showSettings = true }
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton("Nouvelle pièce", systemImage: "plus") {
+                PrimaryButton("Fabriquer", systemImage: "plus") {
                     path.append(Route.modePicker)
                 }
                 .padding(.horizontal, 20)
@@ -69,15 +101,48 @@ struct HomeView: View {
         }
     }
 
+    /// Recherche (F-40) : nom, description ou véhicule.
+    private var filtered: [Project] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        let sorted = sortByName ? projects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : projects
+        guard !q.isEmpty else { return sorted }
+        return sorted.filter {
+            $0.name.localizedStandardContains(q) || $0.summary.localizedStandardContains(q) || ($0.vehicle ?? "").localizedStandardContains(q)
+        }
+    }
+
+    /// Carnets du véhicule (F-26) : un bouton par véhicule nommé.
+    private var vehicles: [String] {
+        Array(Set(projects.compactMap { $0.vehicle?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })).sorted()
+    }
+
+    /// Rappel de sauvegarde (F-39) : jamais faite, ou plus vieille que 5 jours.
+    private var needsBackupReminder: Bool {
+        Date().timeIntervalSince1970 - lastBackup > 5 * 86_400
+    }
+
+    /// Projet exemple (F-02) : un bouchon de 20 mm, pour essayer « Ça rentre ? » sans rien scanner.
+    private func addSample() {
+        let hole = Contour.circle(diameter: 20, segments: PlugBuilder.resolution)
+        var settings = PlugSettings()
+        settings.clearance = Workshop.current.startingClearance(for: Workshop.current.material)
+        guard let plug = try? PlugBuilder.build(hole: hole, settings: settings, smoothing: 0) else { return }
+        context.insert(Project(name: "Exemple : bouchon 20 mm", mode: .fill,
+                               summary: "Trou rond de 20 mm, jeu \(Measure.mm(settings.clearance, decimals: 2))",
+                               mesh: PlugBuilder.printable(plug), contour: hole, settings: settings, smoothing: 0))
+    }
+
     private var emptyState: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: "cube.transparent")
                     .font(.system(size: 40))
                     .foregroundStyle(Theme.accent)
-                Text("Pas encore de pièce").font(.headline)
+                Text("Pas encore de projet").font(.headline)
                 Text("Commence par un trou à boucher : scanne-le, ou mesure-le au pied à coulisse.")
                     .foregroundStyle(.secondary)
+                Button("Essayer avec un projet exemple", systemImage: "sparkles") { addSample() }
+                    .buttonStyle(.glass)
             }
         }
     }
@@ -118,6 +183,8 @@ enum Route: Hashable {
     case bodySource
     case bodyModel(URL)
     case sceneScan
+    case addOn
+    case house(PersistentIdentifier?)
     case project(PersistentIdentifier)
 
     @MainActor @ViewBuilder
@@ -132,6 +199,8 @@ enum Route: Hashable {
         case .capture(let mode): CaptureView(mode: mode, path: path)
         case .capturedModel(let mode, let url): ImportModelView(mode: mode, path: path, preloaded: url)
         case .bodySource: BodySourceView(path: path)
+        case .addOn: AddOnView()
+        case .house(let id): HouseView(projectID: id)
         case .bodyModel(let url): BodyModelView(url: url)
         case .sceneScan: SceneScanView()
         case .project(let id): ProjectDetailView(id: id)

@@ -117,6 +117,11 @@ struct CreateView: View {
         isThinking = true
         error = nil
         defer { isThinking = false }
+        // Pièces de sécurité refusées avant toute IA (F-49).
+        if let term = SafetyRules.blockedTerm(in: request) {
+            error = SafetyRules.refusal(for: term)
+            return
+        }
         do {
             let s = try await PartAssistant().spec(for: request)
             var built = try s.build()

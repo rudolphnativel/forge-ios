@@ -10,14 +10,20 @@ struct ModePickerView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                ForEach(WorkMode.offered) { mode in
-                    Button {
-                        tapped = mode
-                        open(mode)
-                    } label: {
-                        ModeCard(mode: mode)
+                // Accueil par envies (F-01) : on part de ce que tu veux, pas du nom d'un mode.
+                ForEach(Intent.allCases, id: \.self) { intent in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(intent.title).font(.headline).foregroundStyle(.secondary)
+                        ForEach(intent.modes) { mode in
+                            Button {
+                                tapped = mode
+                                open(mode)
+                            } label: {
+                                ModeCard(mode: mode)
+                            }
+                            .buttonStyle(PressableStyle())
+                        }
                     }
-                    .buttonStyle(PressableStyle())
                 }
                 if !LiDAR.isAvailable {
                     Label("Pas de LiDAR détecté : utilise la saisie des cotes ou l'import d'un fichier.", systemImage: "info.circle")
@@ -48,6 +54,37 @@ struct ModePickerView: View {
             path.append(Route.bodySource)
         case .scene:
             path.append(LiDAR.isAvailable ? Route.sceneScan : Route.importModel(.copy))
+        case .addOn:
+            path.append(Route.addOn)
+        case .house:
+            path.append(Route.house(nil))
+        }
+    }
+}
+
+/// Les cinq envies de l'accueil.
+enum Intent: CaseIterable {
+    case missing, same, addOn, describe, building, leisure
+
+    var title: String {
+        switch self {
+        case .missing: "Il manque quelque chose"
+        case .same: "Je veux le même"
+        case .addOn: "Ajouter à un objet"
+        case .describe: "Je décris une pièce"
+        case .building: "Bâtiment"
+        case .leisure: "Loisirs"
+        }
+    }
+
+    var modes: [WorkMode] {
+        switch self {
+        case .missing: [.fill, .repair]
+        case .same: [.copy, .mirror]
+        case .addOn: [.addOn]
+        case .describe: [.create]
+        case .building: [.house]
+        case .leisure: [.body, .scene]
         }
     }
 }

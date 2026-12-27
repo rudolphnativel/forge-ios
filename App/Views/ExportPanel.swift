@@ -9,6 +9,15 @@ struct ExportPanel: View {
     let name: String
     /// Version multicolore de la pièce (un filament par couleur), si elle existe.
     var multiColor: MultiColorPart? = nil
+    /// Bouchon : `false` ou `true` (clipsé) pour joindre la fiche de réglages (F-20) ; `nil` sinon.
+    var plugSnapFit: Bool? = nil
+    var variant: PartVariant = .standard
+    /// Code de recette à graver en relief sur le bout de la pièce (F-24), pour un bouchon.
+    var recipe: String? = nil
+    /// Avertissement propre à la pièce, montré avant l'export (poupée : petits morceaux).
+    var warning: String? = nil
+    @State private var engrave = false
+    @AppStorage("usagePiece") private var use: PartUse = .home
 
     enum Choice: Hashable, Identifiable {
         case plain(ExportFormat)
@@ -28,15 +37,19 @@ struct ExportPanel: View {
     @State private var choice: Choice = .plain(.threeMF)
     @State private var fileURL: URL?
     @State private var error: String?
+    /// Contrôle qualité avant export (F-54) : rien ne part à l'impression sans lui.
+    @State private var quality: QualityReport?
 
     private var choices: [Choice] {
         (multiColor != nil ? [.colored3MF, .coloredOBJ] : []) + ExportFormat.allCases.map { .plain($0) }
     }
 
     var body: some View {
-        let report = PrintReport(mesh)
+        let report = PrintReport(quality?.mesh ?? mesh)
         NavigationStack {
             Form {
+                qualitySection
+
                 Section {
                     Picker("Format", selection: $choice) {
                         ForEach(choices) { Text($0.label).tag($0) }
@@ -63,17 +76,59 @@ struct ExportPanel: View {
                     }
                 }
 
-                Section("Contrôle") {
-                    LabeledContent("Dimensions", value: "\(Measure.mm(report.size.x)) × \(Measure.mm(report.size.y)) × \(Measure.mm(report.size.z))")
-                    LabeledContent("Poids estimé (PLA plein)", value: Measure.grams(report.mass()))
-                    LabeledContent("Maillage fermé") {
-                        Image(systemName: report.isWatertight ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(report.isWatertight ? Theme.success : Theme.warning)
+                if let snap = plugSnapFit {
+                    let sheet = variant.adapt(PrintSheet.plug(use: use, snapFit: snap))
+                    Section {
+                        Picker("Où sera la pièce ?", selection: $use) {
+                            ForEach(PartUse.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                        LabeledContent("Matière conseillée", value: sheet.material)
+                        if use.discouraged.contains(Workshop.current.material.rawValue) {
+                            Label("Ta matière habituelle (\(Workshop.current.material.rawValue)) ne tiendra pas ici : prends du \(sheet.material).",
+                                  systemImage: "thermometer.sun.fill")
+                                .foregroundStyle(Theme.warning)
+                        }
+                        Text(sheet.text).font(.footnote).foregroundStyle(.secondary)
+                        ShareLink(item: sheet.text) { Label("Partager la fiche de réglages", systemImage: "doc.text") }
+                    } header: {
+                        Text("Matière et réglages")
+                    }
+                }
+
+                if let code = recipe, canEngrave {
+                    Section {
+                        Toggle(isOn: $engrave) {
+                            Label("Graver la recette « \(code) »", systemImage: "number")
+                        }
+                        .tint(Theme.accent)
+                    } footer: {
+                        Text("Un petit code en relief sur le dessus de la pièce : il dit la version et le jeu, pour refaire la pièce même sans l'app. À éviter si le trou est borgne.")
+                    }
+                }
+
+                if let warning {
+                    Section {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                 }
 
                 Section {
-                    if let url = fileURL {
+                    Label(SafetyRules.exportReminder, systemImage: "exclamationmark.shield")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+
+                Section("Contrôle") {
+                    LabeledContent("Dimensions", value: "\(Measure.mm(report.size.x)) × \(Measure.mm(report.size.y)) × \(Measure.mm(report.size.z))")
+                    LabeledContent("Poids estimé (PLA plein)", value: Measure.grams(report.mass()))
+                }
+
+                Section {
+                    if quality == nil {
+                        ProgressView("Contrôle du modèle…")
+                    } else if quality?.verdict.isPrintable == false {
+                        Label("Export pour l'impression bloqué", systemImage: "nosign")
+                            .foregroundStyle(Theme.warning)
+                    } else if let url = fileURL {
                         ShareLink(item: url) {
                             Label("Partager \(url.lastPathComponent)", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
@@ -94,7 +149,49 @@ struct ExportPanel: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear { if multiColor != nil { choice = .colored3MF } }
-        .task(id: choice) { write() }
+        .task {
+            let input = mesh
+            quality = await Task.detached(priority: .userInitiated) { MeshQuality.check(input) }.value
+            write()
+        }
+        .onChange(of: engrave) { if quality != nil { write() } }
+        .task(id: choice) { if quality != nil { write() } }
+    }
+
+    /// Le code tient-il sur le bout de la pièce ?
+    private var canEngrave: Bool {
+        guard let code = recipe else { return false }
+        let s = mesh.size
+        return Recipe.width(of: code) < 0.7 * min(s.x, s.y) && s.z > 2
+    }
+
+    /// La pièce nettoyée, avec le code en relief si demandé. Le code est ajouté après le contrôle
+    /// de qualité : ses plots, petits et séparés, seraient sinon retirés comme des débris.
+    private func withRecipe(_ m: Mesh) -> Mesh {
+        guard engrave, let code = recipe, canEngrave, let b = m.bounds else { return m }
+        let top = b.max.z
+        let center = Vec3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, 0)
+        return m.appending(Recipe.emboss(code, base: top).translated(by: center))
+    }
+
+    @ViewBuilder private var qualitySection: some View {
+        if let q = quality {
+            Section("Contrôle qualité") {
+                switch q.verdict {
+                case .ready:
+                    Label("Prêt à imprimer", systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(Theme.success).font(.headline)
+                case .repaired(let notes):
+                    Label("Réparé automatiquement", systemImage: "wrench.and.screwdriver.fill")
+                        .foregroundStyle(Theme.accent).font(.headline)
+                    ForEach(notes, id: \.self) { Text($0).font(.subheadline).foregroundStyle(.secondary) }
+                case .notPrintable(let why):
+                    Label("Pas imprimable", systemImage: "xmark.octagon.fill")
+                        .foregroundStyle(Theme.warning).font(.headline)
+                    Text(why).font(.subheadline)
+                }
+            }
+        }
     }
 
     private var footer: String {
@@ -106,13 +203,14 @@ struct ExportPanel: View {
     }
 
     private func write() {
+        guard let q = quality, q.verdict.isPrintable else { fileURL = nil; return }
         let safe = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
         let base = safe.isEmpty ? "Forge" : safe
         let data: Data
         let ext: String
         switch choice {
         case .plain(let f):
-            data = MeshExporter.data(for: mesh, format: f, name: base); ext = f.fileExtension
+            data = MeshExporter.data(for: withRecipe(q.mesh), format: f, name: base); ext = f.fileExtension
         case .colored3MF:
             guard let part = multiColor else { return }
             data = MeshExporter.threeMF(part, name: base); ext = "3mf"
@@ -131,25 +229,68 @@ struct ExportPanel: View {
     }
 }
 
-/// Détail d'un projet enregistré.
+/// Détail d'un projet enregistré : la pièce, ses versions, et « Ça rentre ? » (F-38, F-17).
 struct ProjectDetailView: View {
     let id: PersistentIdentifier
     @Environment(\.modelContext) private var context
     @State private var showExport = false
+    @State private var showFit = false
 
     var body: some View {
         if let project = context.model(for: id) as? Project {
             let mesh = project.mesh
             VStack(spacing: 0) {
                 MeshPreview(mesh: mesh, autoRotate: true)
-                Card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(project.mode.title, systemImage: project.mode.systemImage).foregroundStyle(Theme.accent)
-                        Text(project.summary).foregroundStyle(.secondary)
-                        Text(project.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.tertiary)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Card {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label(project.mode.title, systemImage: project.mode.systemImage).foregroundStyle(Theme.accent)
+                                Text(project.summary).foregroundStyle(.secondary)
+                                if let s = project.plugSettings {
+                                    Text("Jeu actuel : \(Measure.mm(s.clearance, decimals: 2)) de chaque côté").font(.subheadline)
+                                }
+                                Text("Version \(project.currentVersion.number) · \(project.currentVersion.date.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        Card {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label("Carnet", systemImage: "car").font(.headline)
+                                TextField("Véhicule, machine ou client (ex. Ma Clio)", text: Binding(
+                                    get: { project.vehicle ?? "" },
+                                    set: { project.vehicle = $0.isEmpty ? nil : $0 }))
+                                    .textFieldStyle(.roundedBorder)
+                                Text("Range ici les pièces fragiles encore intactes : le jour où l'une casse, tu la retrouves et tu imprimes.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        NavigationLink { MountingSheetView(project: project) } label: {
+                            Label("Fiche de pose", systemImage: "list.bullet.clipboard")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain)
+                        if project.canAdjustFit {
+                            PrimaryButton("Ça rentre ?", systemImage: "hand.point.up.left") { showFit = true }
+                        }
+                        if project.versions.count > 1 {
+                            Text("Versions").font(.headline)
+                            ForEach(project.versions.reversed()) { v in
+                                HStack(alignment: .top) {
+                                    Text("v\(v.number)").font(.headline.monospacedDigit()).foregroundStyle(Theme.accent)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(v.reason).font(.subheadline)
+                                        Text(v.date.formatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
                     }
+                    .padding(20)
                 }
-                .padding(20)
+                .frame(maxHeight: 360)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(project.name)
@@ -160,7 +301,12 @@ struct ProjectDetailView: View {
                 }
             }
             .sheet(isPresented: $showExport) {
-                ExportPanel(mesh: mesh, name: project.name).presentationDetents([.medium, .large])
+                ExportPanel(mesh: mesh, name: project.fileName,
+                            recipe: project.plugSettings.map { Recipe.code(version: project.currentVersion.number, clearance: $0.clearance) })
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showFit) {
+                FitFeedbackView(project: project).presentationDetents([.large])
             }
         } else {
             ContentUnavailableView("Projet introuvable", systemImage: "questionmark.folder")
@@ -168,9 +314,15 @@ struct ProjectDetailView: View {
     }
 }
 
+/// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
+enum AppInfo {
+    static let trialVersion = "v0.009.00"
+}
+
 /// Réglages : apparence et informations.
 struct SettingsView: View {
     @AppStorage("apparence") private var appearance: Appearance = .light
+    @AppStorage("modeGarage") private var garage = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -179,12 +331,31 @@ struct SettingsView: View {
                 Picker("Apparence", selection: $appearance) {
                     ForEach(Appearance.allCases) { Text($0.label).tag($0) }
                 }
+                Toggle(isOn: $garage) {
+                    Label("Mode garage : gros textes et gros boutons", systemImage: "wrench.adjustable")
+                }
+                .tint(Theme.accent)
+                NavigationLink {
+                    WorkshopView()
+                } label: {
+                    Label("Mon atelier : imprimante, matière, plaque test", systemImage: "printer")
+                }
+                Section {
+                    NavigationLink { BackupView() } label: {
+                        Label("Sauvegarder ou restaurer mes projets", systemImage: "externaldrive")
+                    }
+                    NavigationLink { HelpView() } label: {
+                        Label("Aide et signaler un problème", systemImage: "questionmark.circle")
+                    }
+                }
+                PrivacySettings()
                 Section("À savoir") {
                     Label("Toutes les cotes sont en millimètres.", systemImage: "ruler")
                     Label("Surfaces noires, brillantes ou chromées : un spray matifiant améliore beaucoup le scan.", systemImage: "sparkles")
                     Label("Pièces non structurelles uniquement : pas de pièce de sécurité.", systemImage: "exclamationmark.shield")
                 }
                 Section {
+                    LabeledContent("Version d'essai", value: AppInfo.trialVersion)
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
                 }
             }

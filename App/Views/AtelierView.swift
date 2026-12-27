@@ -22,12 +22,25 @@ struct AtelierView: View {
     @State private var showCorrection = false
     @State private var saved = false
     @State private var showAR = false
+    /// Vrai si au moins une cote vient du pied à coulisse (saisie manuelle ou correction).
+    @State private var measured: Bool
+    @State private var showPlan = false
+    @State private var showLifeSize = false
+    /// Variante : normale, dépannage rapide ou fusible (F-21, F-22).
+    @State private var variant: PartVariant = .standard
 
     init(source: AtelierSource, path: Binding<NavigationPath>) {
         self.source = source
         self._path = path
         self._contour = State(initialValue: source.contour)
-        self._settings = State(initialValue: source.initialSettings)
+        self._measured = State(initialValue: source.planarityError == nil)
+        // Jeu de départ : celui appris dans Mon atelier pour la matière choisie (F-16).
+        var start = source.initialSettings
+        if start == PlugSettings() {
+            let w = Workshop.current
+            start.clearance = w.startingClearance(for: w.material)
+        }
+        self._settings = State(initialValue: start)
     }
 
     var body: some View {
@@ -48,6 +61,11 @@ struct AtelierView: View {
                     } else if let s = aiSummary {
                         Label(s, systemImage: "sparkles").font(.subheadline).foregroundStyle(.secondary)
                     }
+                    Picker("Variante", selection: $variant) {
+                        ForEach(PartVariant.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(variant.explanation).font(.footnote).foregroundStyle(.secondary)
                     MillimeterSlider("Jeu (de chaque côté)", value: $settings.clearance, in: 0...1, step: 0.05)
                     MillimeterSlider("Profondeur", value: $settings.depth, in: 1...40, step: 0.5)
                     MillimeterSlider("Lèvre (0 = affleurant)", value: $settings.lipWidth, in: 0...8, step: 0.5)
@@ -108,10 +126,15 @@ struct AtelierView: View {
             }
         }
         .onChange(of: settings) { rebuild() }
+        .onChange(of: variant) { _, v in
+            if v == .fuse { settings = PartVariant.fuse.adapt(settings) } else { rebuild() }
+        }
         .onChange(of: contour) { rebuild() }
         .task {
             rebuild()
-            if !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty {
+            if let term = SafetyRules.blockedTerm(in: source.instruction) {
+                error = SafetyRules.refusal(for: term)
+            } else if !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty {
                 isThinking = true
                 let fit = await PartAssistant().fit(for: source.instruction, base: settings)
                 withAnimation(Theme.spring) {
@@ -122,15 +145,20 @@ struct AtelierView: View {
             }
         }
         .fullScreenCover(isPresented: $showAR) { arPreview }
+        .sheet(isPresented: $showPlan) {
+            MeasurementPlanView(contour: contour) { c in contour = c; measured = true }
+        }
+        .sheet(isPresented: $showLifeSize) { LifeSizeView(contour: contour.offset(by: -settings.clearance)) }
         .sheet(isPresented: $showExport) {
-            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName)
+            ExportPanel(mesh: PlugBuilder.printable(mesh), name: defaultName, plugSnapFit: settings.snapFit, variant: variant,
+                        recipe: Recipe.code(version: 1, clearance: settings.clearance))
                 .presentationDetents([.medium, .large])
         }
         .alert("Corriger la largeur du trou", isPresented: $showCorrection) {
             TextField("Largeur mesurée (mm)", value: $correctedWidth, format: .number)
                 .keyboardType(.decimalPad)
             Button("Appliquer") {
-                if let w = correctedWidth, w > 1 { contour = contour.scaled(toWidth: w) }
+                if let w = correctedWidth, w > 1 { contour = contour.scaled(toWidth: w); measured = true }
             }
             Button("Annuler", role: .cancel) {}
         } message: {
@@ -186,6 +214,15 @@ struct AtelierView: View {
                     MeasureBadge("×", value: contour.size.y)
                 }
             }
+            HStack(spacing: 8) {
+                ConfidenceBadge(confidence: confidence)
+                if confidence == .formOnly {
+                    Button("Mesure ici", systemImage: "ruler") { showPlan = true }
+                        .buttonStyle(.glassProminent).tint(Theme.accent)
+                }
+                Button("Taille réelle", systemImage: "rectangle.dashed") { showLifeSize = true }
+                    .buttonStyle(.glass)
+            }
             if let e = error {
                 Label(e, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
@@ -194,6 +231,11 @@ struct AtelierView: View {
                     .glassEffect(.regular, in: .rect(cornerRadius: 14))
             }
         }
+    }
+
+    private var confidence: ScanConfidence {
+        ScanAssessment.confidence(size: min(contour.size.x, contour.size.y),
+                                  planarityError: source.planarityError, measured: measured)
     }
 
     private func rebuild() {
@@ -208,7 +250,8 @@ struct AtelierView: View {
 
     private func save() {
         let summary = "Trou \(Measure.mm(contour.size.x)) × \(Measure.mm(contour.size.y)), jeu \(Measure.mm(settings.clearance, decimals: 2))"
-        context.insert(Project(name: defaultName, mode: source.mode, summary: summary, mesh: PlugBuilder.printable(mesh)))
+        context.insert(Project(name: defaultName, mode: source.mode, summary: summary, mesh: PlugBuilder.printable(mesh),
+                               contour: contour, settings: settings, smoothing: source.planarityError == nil ? 0 : 2))
         withAnimation(Theme.spring) { saved = true }
     }
 }

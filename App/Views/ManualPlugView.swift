@@ -27,6 +27,8 @@ struct ManualPlugView: View {
                 Text("Mesure le trou au pied à coulisse : le bouchon est calculé avec un jeu réglable à l'étape suivante.")
             }
 
+            Section { ImprintGuide() }
+
             Section("Cotes du trou") {
                 field(shape == .round ? "Diamètre" : "Largeur", value: $width)
                 if shape != .round { field("Hauteur", value: $height) }
