@@ -53,7 +53,7 @@ public final class EdgeScanner {
     @ObservationIgnored private var measureMarkers: [AnchorEntity] = []
 
     /// Nombre de faces de maillage jugé suffisant pour une petite zone.
-    public var targetFaceCount = 6_000
+    public var targetFaceCount = 1_500
 
     @ObservationIgnored weak var arView: ARView?
     @ObservationIgnored private var markers: [AnchorEntity] = []
@@ -135,8 +135,8 @@ public final class EdgeScanner {
         case .limited: hint = "Balaye doucement la zone"
         case .notAvailable: hint = "Initialisation de la caméra…"
         case .normal:
-            if coverage < 1 {
-                hint = "Tourne doucement autour de la zone"
+            if faces == 0 {
+                hint = "Balaye doucement la zone : un maillage coloré doit apparaître"
             } else if edgePoints.isEmpty {
                 hint = "Touche le bord du trou, point par point"
             } else if edgePoints.count < 6 {
@@ -204,7 +204,7 @@ public final class EdgeScanner {
 
     private func addMarker(at p: SIMD3<Float>, in view: ARView, color: UIColor) -> AnchorEntity {
         let anchor = AnchorEntity(world: p)
-        let sphere = ModelEntity(mesh: .generateSphere(radius: 0.002), materials: [SimpleMaterial(color: color, isMetallic: false)])
+        let sphere = ModelEntity(mesh: .generateSphere(radius: 0.004), materials: [SimpleMaterial(color: color, isMetallic: false)])
         anchor.addChild(sphere)
         view.scene.addAnchor(anchor)
         return anchor
