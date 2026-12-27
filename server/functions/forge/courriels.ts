@@ -10,7 +10,10 @@ export interface Courriel {
 const echapper = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const POLICE = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-/** Même contenu en texte et en HTML ; aucune image, aucun suivi de lecture. */
+/** Logo servi par la console (aucun suivi de lecture : même image pour tous). */
+const LOGO = "https://forge.newvisionofapps.fr/icones/logo-mail.png";
+
+/** Même contenu en texte et en HTML ; une seule image (le logo), aucun suivi de lecture. */
 export function composer(o: { sujet: string; titre: string; intro: string; bouton?: { texte: string; lien: string }; code?: string; notes: string[] }): Courriel {
   const texte = [
     "Bonjour,",
@@ -25,7 +28,7 @@ export function composer(o: { sujet: string; titre: string; intro: string; bouto
 <body style="margin:0;padding:0;background:#f6f3ee">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f3ee"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
-<tr><td style="background:#e8772e;border-radius:20px 20px 0 0;padding:20px 28px;${POLICE};font-size:20px;font-weight:700;color:#ffffff">Forge</td></tr>
+<tr><td style="background:#e8772e;border-radius:20px 20px 0 0;padding:16px 28px;${POLICE};font-size:20px;font-weight:700;color:#ffffff"><img src="${LOGO}" width="40" height="40" alt="" style="vertical-align:middle;border:2px solid #ffffff;border-radius:12px;margin-right:12px">Forge</td></tr>
 <tr><td style="background:#ffffff;border:1px solid #e6ddd0;border-top:0;border-radius:0 0 20px 20px;padding:32px 28px;${POLICE}">
 <h1 style="margin:0 0 16px;font-size:24px;line-height:30px;color:#2a2622">${echapper(o.titre)}</h1>
 <p style="margin:0 0 24px;font-size:17px;line-height:26px;color:#2a2622">Bonjour,<br>${echapper(o.intro)}</p>
