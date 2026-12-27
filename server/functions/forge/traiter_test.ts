@@ -9,6 +9,7 @@ function fausseBase() {
   const reglages: ReglagesIa = { monthly_budget_eur: 20, per_account_daily_cap: 2, emergency_off: false, budget_alert_month: null };
   const connexions: { device: string; success: boolean; new_device: boolean }[] = [];
   const demandes: { account_id: string; cost_eur: number }[] = [];
+  const cles = new Map<string, { v: string; modifiee_le: string }>();
   let n = 0;
   const b: Base = {
     cleSession: async () => "cle-de-test",
@@ -44,8 +45,11 @@ function fausseBase() {
     majContenu: async () => {},
     compter: async () => {},
     tableau: async () => ({}),
+    lireCle: async (nom) => cles.get(nom)?.v ?? null,
+    definirCle: async (nom, v) => { cles.set(nom, { v, modifiee_le: "2026-12-27" }); },
+    cles: async () => [...cles].map(([nom, c]) => ({ nom, fin: c.v.slice(-4), modifiee_le: c.modifiee_le })),
   };
-  return { b, comptes, admin, reglages, connexions, demandes };
+  return { b, comptes, admin, reglages, connexions, demandes, cles };
 }
 
 function serveur(b: Base) {
@@ -234,4 +238,33 @@ Deno.test("console : Face ID s'enregistre puis remplace le code à 6 chiffres", 
   assertEquals(ok.status, 200);
   assertEquals((await post(s, { action: "admin-connexion", motDePasse: "faux mot de passe", faceid: await signer("https://forge.exemple.fr") })).status, 401, "Face ID ne suffit pas sans le mot de passe");
   assertEquals((await post(s, { action: "admin-connexion", motDePasse: "mot de passe console", faceid: await signer("https://pirate.exemple") })).status, 401, "autre site refusé");
+});
+
+Deno.test("console : les clés se changent sans passer par Supabase et ne s'affichent jamais", async () => {
+  const f = fausseBase();
+  const { s, courriels } = serveur(f.b);
+  let oubliees = 0;
+  s.oublierCles = () => { oubliees++; };
+  s.sources = { FORGE_DEEPSEEK_KEY: "admin New Vision of Apps" };
+  await post(s, { action: "admin-activation" });
+  const texte = courriels.at(-1)!.texte;
+  const jeton = texte.match(/activation=([0-9a-f]+)/)![1];
+  const provisoire = texte.match(/\b(\w{4}-\w{4}-\w{4}-\w{4})\b/)![1];
+  const act = await (await post(s, { action: "admin-activer", jeton, provisoire, motDePasse: "mot de passe console" })).json();
+  const { session } = await (await post(s, { action: "admin-totp-confirmer", motDePasse: "mot de passe console", code: await codeTotp(act.secret) })).json();
+
+  assertEquals((await post(s, { action: "admin-cle", nom: "FORGE_DEEPSEEK_KEY", valeur: "sk-nouvelle-cle-0123456789" })).status, 401);
+  assertEquals((await post(s, { action: "admin-cle", nom: "AUTRE", valeur: "sk-nouvelle-cle-0123456789" }, session)).status, 400);
+  assertEquals((await post(s, { action: "admin-cle", nom: "FORGE_DEEPSEEK_KEY", valeur: "court" }, session)).status, 422);
+  assertEquals((await post(s, { action: "admin-cle", nom: "FORGE_DEEPSEEK_KEY", valeur: "sk-nouvelle-cle-0123456789" }, session)).status, 200);
+  assertEquals(f.cles.get("FORGE_DEEPSEEK_KEY")!.v, "sk-nouvelle-cle-0123456789");
+  assertEquals(oubliees, 1);
+
+  const liste = await (await post(s, { action: "admin-cles" }, session)).text();
+  assert(!liste.includes("nouvelle-cle"), "la clé ne ressort jamais");
+  assert(liste.includes("6789"));
+
+  assertEquals((await post(s, { action: "admin-cle", nom: "FORGE_ADMIN_EMAIL", valeur: "pas une adresse" }, session)).status, 422);
+  assertEquals((await post(s, { action: "admin-cle", nom: "FORGE_ADMIN_EMAIL", valeur: "nouvelle@exemple.fr" }, session)).status, 200);
+  assertEquals(courriels.at(-1)!.a, "admin@exemple.fr", "l'ancienne adresse est prévenue");
 });

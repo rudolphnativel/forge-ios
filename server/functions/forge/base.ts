@@ -85,6 +85,15 @@ export function base(url: string): Base {
       await sql`insert into forge.fit_counters (day, mode, outcome, count) values (current_date, ${mode}, ${resultat}, 1)
         on conflict (day, mode, outcome) do update set count = forge.fit_counters.count + 1`;
     },
+    async lireCle(nom) {
+      return ((await sql`select forge.cle_lire(${nom}) as v`)[0]?.v as string | null) ?? null;
+    },
+    async definirCle(nom, valeur) {
+      await sql`select forge.cle_definir(${nom}, ${valeur})`;
+    },
+    async cles() {
+      return (await sql`select nom, fin, modifiee_le from forge.cles order by nom`) as never;
+    },
     async tableau() {
       const [ajust] = await sql`select coalesce(sum(count) filter (where outcome = 'perfect'), 0) as pile, coalesce(sum(count), 0) as total
         from forge.fit_counters where day >= current_date - 30`;

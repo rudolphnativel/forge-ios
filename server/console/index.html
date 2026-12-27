@@ -259,7 +259,13 @@ async function tableau(codesRestants) {
     <label for="p">Demandes par compte et par jour</label><input id="p" name="plafondJour" type="number" min="0" value="${e(r.per_account_daily_cap)}">
     <label class="ligne"><input name="coupure" type="checkbox" style="width:auto" ${r.emergency_off ? "checked" : ""}> Couper l'IA en ligne tout de suite</label>
     <button type="submit">Enregistrer</button><div class="retour"></div></form>
-    <p class="doux">La clé DeepSeek se change dans Supabase › Edge Functions › Secrets (FORGE_DEEPSEEK_KEY). Elle n'est jamais affichée ici.</p></div>
+    </div>
+  <div class="carte"><h2>Clés des services</h2><div id="cles" class="doux">Chargement…</div>
+    <form id="cle"><label for="cn">Clé à changer</label><select id="cn" name="nom">
+      <option value="FORGE_DEEPSEEK_KEY">Clé DeepSeek</option><option value="FORGE_MAILHUB_KEY">Clé MailHub</option><option value="FORGE_ADMIN_EMAIL">Adresse de la console</option></select>
+    <label for="cv">Nouvelle valeur</label><input id="cv" name="valeur" type="password" autocomplete="off" required>
+    <button type="submit">Enregistrer la clé</button><div class="retour"></div></form>
+    <p class="doux">Les clés sont chiffrées sur le serveur et ne s'affichent jamais : seulement leurs 4 derniers caractères. Changer l'adresse prévient l'ancienne par e-mail.</p></div>
   <div class="carte"><h2>Comptes</h2><div id="comptes" class="doux">Chargement…</div></div>
   <div class="carte"><h2>Contenus envoyés à l'app</h2><div id="contenus" class="doux">Chargement…</div>
     <form id="contenu"><label for="k">Clé</label><input id="k" name="cle" placeholder="seuils_batiment" required>
@@ -302,8 +308,28 @@ async function tableau(codesRestants) {
       chargerContenus();
     } catch (err) { message(zone, err instanceof SyntaxError ? "La valeur n'est pas du JSON valide." : err.message, true); }
   };
+  const cle = document.getElementById("cle");
+  cle.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const zone = cle.querySelector(".retour");
+    try {
+      message(zone, (await appeler("admin-cle", { nom: cle.nom.value, valeur: cle.valeur.value })).message);
+      cle.valeur.value = "";
+      chargerCles();
+    } catch (err) { message(zone, err.message, true); }
+  };
   chargerComptes();
   chargerContenus();
+  chargerCles();
+}
+
+async function chargerCles() {
+  const z = document.getElementById("cles");
+  try {
+    const { cles } = await appeler("admin-cles");
+    z.innerHTML = cles.map((c) => `<div class="contenu"><b>${e(c.libelle)}</b> · ${c.source === "absente" ? "<span style='color:var(--rouge)'>absente</span>"
+      : `${c.fin ? "…" + e(c.fin) + " · " : ""}${e(c.source)}${c.modifieeLe ? ", changée le " + e(new Date(c.modifieeLe).toLocaleDateString("fr-FR")) : ""}`}</div>`).join("");
+  } catch (err) { z.textContent = err.message; }
 }
 
 async function chargerContenus() {
