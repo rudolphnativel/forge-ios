@@ -11,6 +11,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
     case create    // Créer : pièce décrite en français
     case photo     // Ancien mode Photo → 3D, retiré le 27/12 : gardé pour relire les anciens projets
     case body      // Personne ou animal : figurine à imprimer ou personnage à animer
+    case addOn     // Ajouter à un objet : bouchon de bouteille, pince de paquet, carénage
     case scene     // Décor : salle, garage ou objet scanné pour un jeu vidéo
 
     var id: String { rawValue }
@@ -27,6 +28,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .create: "Créer"
         case .photo: "Photo → 3D"
         case .body: "Personne ou animal"
+        case .addOn: "Ajouter à un objet"
         case .scene: "Décor pour jeu vidéo"
         }
     }
@@ -40,6 +42,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .create: "Décris la pièce, elle est fabriquée aux bonnes cotes"
         case .photo: "Une photo devient une figurine en volume, aux couleurs de la photo"
         case .body: "Tourne autour : une figurine à imprimer ou un personnage à animer"
+        case .addOn: "Un bouchon pour ta bouteille, une pince pour ton paquet, un carénage pour ton robot"
         case .scene: "Scanne une salle ou un objet, exporte-le pour ton jeu"
         }
     }
@@ -53,6 +56,7 @@ enum WorkMode: String, Codable, CaseIterable, Identifiable {
         case .create: "text.bubble"
         case .photo: "photo.on.rectangle.angled"
         case .body: "figure.stand"
+        case .addOn: "plus.square.on.square"
         case .scene: "gamecontroller"
         }
     }

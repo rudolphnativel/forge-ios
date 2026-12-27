@@ -69,6 +69,17 @@ struct HomeView: View {
         }
     }
 
+    /// Projet exemple (F-02) : un bouchon de 20 mm, pour essayer « Ça rentre ? » sans rien scanner.
+    private func addSample() {
+        let hole = Contour.circle(diameter: 20, segments: PlugBuilder.resolution)
+        var settings = PlugSettings()
+        settings.clearance = Workshop.current.startingClearance(for: Workshop.current.material)
+        guard let plug = try? PlugBuilder.build(hole: hole, settings: settings, smoothing: 0) else { return }
+        context.insert(Project(name: "Exemple : bouchon 20 mm", mode: .fill,
+                               summary: "Trou rond de 20 mm, jeu \(Measure.mm(settings.clearance, decimals: 2))",
+                               mesh: PlugBuilder.printable(plug), contour: hole, settings: settings, smoothing: 0))
+    }
+
     private var emptyState: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
@@ -78,6 +89,8 @@ struct HomeView: View {
                 Text("Pas encore de projet").font(.headline)
                 Text("Commence par un trou à boucher : scanne-le, ou mesure-le au pied à coulisse.")
                     .foregroundStyle(.secondary)
+                Button("Essayer avec un projet exemple", systemImage: "sparkles") { addSample() }
+                    .buttonStyle(.glass)
             }
         }
     }
@@ -118,6 +131,7 @@ enum Route: Hashable {
     case bodySource
     case bodyModel(URL)
     case sceneScan
+    case addOn
     case project(PersistentIdentifier)
 
     @MainActor @ViewBuilder
@@ -132,6 +146,7 @@ enum Route: Hashable {
         case .capture(let mode): CaptureView(mode: mode, path: path)
         case .capturedModel(let mode, let url): ImportModelView(mode: mode, path: path, preloaded: url)
         case .bodySource: BodySourceView(path: path)
+        case .addOn: AddOnView()
         case .bodyModel(let url): BodyModelView(url: url)
         case .sceneScan: SceneScanView()
         case .project(let id): ProjectDetailView(id: id)

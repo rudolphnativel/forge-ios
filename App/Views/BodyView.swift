@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 struct BodySourceView: View {
     @Binding var path: NavigationPath
     @State private var showImporter = false
+    /// Accord de la personne scannée (F-35, F-49) : obligatoire avant le scan d'une personne.
+    @State private var consent = false
 
     var body: some View {
         ScrollView {
@@ -16,11 +18,18 @@ struct BodySourceView: View {
                 Text("Qui veux-tu scanner ?").font(.title2.bold())
                 Text("La personne ou l'animal doit rester immobile pendant que tu tournes autour, deux tours suffisent : un à hauteur d'épaules, un plus bas.")
                     .foregroundStyle(.secondary)
+                Toggle(isOn: $consent) {
+                    Text("La personne scannée est d'accord (ses parents pour un enfant), ou c'est un animal.")
+                        .font(.subheadline)
+                }
+                .tint(Theme.accent)
                 PrimaryButton("Scanner en tournant autour", systemImage: "figure.walk.circle") {
                     path.append(Route.capture(.body))
                 }
+                .disabled(!consent)
+                .opacity(consent ? 1 : 0.5)
                 GlassButton("Ouvrir un scan déjà fait", systemImage: "folder") { showImporter = true }
-                Label("Un animal qui bouge ? Prends-le en photo dans Photo → 3D.", systemImage: "pawprint")
+                Label("Un animal qui bouge ? Attends qu'il dorme, ou scanne-le en plusieurs fois.", systemImage: "pawprint")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .padding(20)
