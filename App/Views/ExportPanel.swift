@@ -316,7 +316,7 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.008.00"
+    static let trialVersion = "v0.009.00"
 }
 
 /// Réglages : apparence et informations.

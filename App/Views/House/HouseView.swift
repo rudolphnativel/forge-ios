@@ -59,12 +59,17 @@ struct HouseView: View {
             } footer: {
                 Text("Glisse une salle vers la gauche pour la renommer ou la supprimer.")
             }
+            ImagineSection(building: $building, onChange: save)
+            TerrainSection(building: $building, onChange: save)
             if !building.rooms.isEmpty {
                 Section {
+                    NavigationLink { DossierView(building: $building) } label: {
+                        Label("Dossier de mairie", systemImage: "doc.text")
+                    }
                     NavigationLink { DimensionsView(building: $building, onChange: save) } label: {
                         Label("Vérifier les cotes : \(building.confirmedCount) sur \(building.dimensions.count)", systemImage: "checklist")
                     }
-                    NavigationLink { PlanView(building: building, level: level) } label: {
+                    NavigationLink { PlanView(building: building, level: building.levels.contains(level) ? level : (building.levels.first ?? 0)) } label: {
                         Label("Plan coté du niveau", systemImage: "square.split.bottomrightquarter")
                     }
                     Button("Maquette à imprimer", systemImage: "cube") { showModel = true }

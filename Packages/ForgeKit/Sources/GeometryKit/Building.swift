@@ -30,6 +30,12 @@ public struct Room: Codable, Sendable, Identifiable, Equatable {
     public var outline: Contour
     public var height: Double
     public var openings: [Opening]
+    /// Salle du projet (extension, maison imaginée) plutôt que de l'existant. Optionnel pour relire les anciens relevés.
+    private var project: Bool?
+    public var isProject: Bool {
+        get { project ?? false }
+        set { project = newValue }
+    }
 
     public init(id: UUID = UUID(), name: String, level: Int, outline: Contour, height: Double = 2500, openings: [Opening] = []) {
         self.id = id; self.name = name; self.level = level; self.outline = outline.counterClockwise; self.height = height; self.openings = openings
@@ -88,6 +94,12 @@ public struct Building: Codable, Sendable, Equatable {
     public var wallThickness: Double
     /// Mesures confirmées, par identifiant de cote.
     public var measured: [String: Double]
+    /// Valeur scannée de chaque cote au moment où elle a été confirmée (la salle est ensuite étirée à la mesure).
+    public var scannedValues: [String: Double]?
+    /// Direction du nord, en degrés, dans le sens horaire depuis le haut du plan (boussole). `nil` : non relevé.
+    public var north: Double?
+    /// Parcelle cadastrale, si l'adresse a été cherchée (F-53).
+    public var parcel: Parcel?
 
     public init(name: String = "Ma maison", rooms: [Room] = [], wallThickness: Double = 200, measured: [String: Double] = [:]) {
         self.name = name; self.rooms = rooms; self.wallThickness = wallThickness; self.measured = measured
@@ -132,7 +144,12 @@ public struct Building: Codable, Sendable, Equatable {
             }
         }
         list.append(HouseDimension(id: "murs", label: "Épaisseur des murs", scanned: wallThickness))
-        return list.map { d in var d = d; d.measured = measured[d.id]; return d }
+        return list.map { d in
+            var d = d
+            d.measured = measured[d.id]
+            if let s = scannedValues?[d.id] { d.scanned = s }
+            return d
+        }
     }
 
     public var confirmedCount: Int { dimensions.filter(\.isMeasured).count }
@@ -140,6 +157,9 @@ public struct Building: Codable, Sendable, Equatable {
     /// Enregistre une mesure et l'applique à la salle : la salle est étirée à la cote mesurée.
     public mutating func confirm(_ id: String, value: Double) {
         guard value > 0 else { return }
+        if scannedValues?[id] == nil, let current = dimensions.first(where: { $0.id == id }) {
+            scannedValues = (scannedValues ?? [:]).merging([id: current.scanned]) { a, _ in a }
+        }
         measured[id] = value
         if id == "murs" { wallThickness = value; return }
         let parts = id.split(separator: ".")
@@ -199,7 +219,8 @@ public struct Building: Codable, Sendable, Equatable {
         svg += "<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n"
         for r in rs {
             // Mur : bande entre le contour intérieur et le contour décalé de l'épaisseur.
-            svg += "<path d=\"\(path(r.outline.offset(by: t))) \(path(Contour(r.outline.points.reversed())))\" fill=\"#333\" fill-rule=\"evenodd\"/>\n"
+            if r.isProject { svg += "<path d=\"\(path(r.outline))\" fill=\"#ffe2c6\"/>\n" }
+            svg += "<path d=\"\(path(r.outline.offset(by: t))) \(path(Contour(r.outline.points.reversed())))\" fill=\"\(r.isProject ? "#e8772e" : "#333")\" fill-rule=\"evenodd\"/>\n"
             for o in r.openings {
                 let pts = r.outline.points, n = pts.count
                 guard o.wall < n else { continue }
@@ -215,6 +236,10 @@ public struct Building: Codable, Sendable, Equatable {
             svg += "<text x=\"\(f(c.0))\" y=\"\(f(c.1 + 2.5))\" font-size=\"2.4\" text-anchor=\"middle\" fill=\"#555\">\(Self.m2(r.area)) · \(Self.m(s.x)) × \(Self.m(s.y))</text>\n"
         }
         svg += "<text x=\"\(f(margin))\" y=\"\(f(h - 4))\" font-size=\"3\">\(escape(name)) · \(Self.levelName(level)) · 1/\(Int(scale)) · \(String(format: "%.1f", floorArea(level: level)).replacingOccurrences(of: ".", with: ",")) m²</text>\n"
+        if let north {
+            let cx = w - margin + 5, cy = margin
+            svg += "<g transform=\"translate(\(f(cx)) \(f(cy))) rotate(\(f(north)))\"><path d=\"M0 -6 L3 4 L0 2 L-3 4 Z\" fill=\"black\"/><text y=\"-7.5\" font-size=\"3\" text-anchor=\"middle\">N</text></g>\n"
+        }
         // Barre d'échelle de 1 m.
         let bar = 1000 / scale
         svg += "<path d=\"M\(f(w - margin - bar)) \(f(h - 5)) h\(f(bar))\" stroke=\"black\" stroke-width=\"0.5\"/><text x=\"\(f(w - margin - bar))\" y=\"\(f(h - 6.5))\" font-size=\"2.4\">1 m</text>\n"
