@@ -59,9 +59,16 @@ public enum OnlineAssistant {
         var plug = PlugSettings()
         plug.lipWidth = clamp(number(o["levre"]) ?? 1.5, 0, 10)
         let thickness = number(o["epaisseur"]).map { clamp($0, 0.4, 300) } ?? 8
+        // Entretoise et rondelle : perçage d'au moins 0,8 mm de paroi de chaque côté ; à défaut, la moitié du diamètre.
+        var inner = clamp(number(o["diametreInterieur"]) ?? 0, 0, 500)
+        if kind == .spacer || kind == .washer {
+            if inner <= 0 { inner = width / 2 }
+            inner = min(inner, width - 1.6)
+            guard inner > 0 else { throw OnlineError.notAPart }
+        }
         return PartSpec(kind: kind, width: width,
                         height: clamp(number(o["longueur"]) ?? 0, 0, 500),
-                        innerDiameter: min(clamp(number(o["diametreInterieur"]) ?? 0, 0, 500), width - 0.8),
+                        innerDiameter: inner,
                         thickness: thickness, plug: plug, summary: o["resume"] as? String ?? "")
     }
 
@@ -94,7 +101,7 @@ public enum OnlineAssistant {
 
     /// Nombre, même écrit en texte français (« 6,2 »).
     static func number(_ v: Any?) -> Double? {
-        if let n = v as? NSNumber, !(v is Bool) { return n.doubleValue }
+        if let n = v as? NSNumber { return n.doubleValue }
         if let s = v as? String { return Double(s.replacingOccurrences(of: ",", with: ".").filter { "0123456789.-".contains($0) }) }
         return nil
     }
