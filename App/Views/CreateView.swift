@@ -17,6 +17,7 @@ struct CreateView: View {
     @State private var error: String?
     @State private var showExport = false
     @State private var saved = false
+    @State private var showOnline = false
     @FocusState private var focused: Bool
 
     private let examples = [
@@ -68,6 +69,13 @@ struct CreateView: View {
                 Label(e, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote).foregroundStyle(Theme.warning).padding(.horizontal, 20)
             }
+            if !request.trimmingCharacters(in: .whitespaces).isEmpty && !isThinking && (error != nil || !mesh.isEmpty) {
+                Button("Demander à l'IA en ligne", systemImage: "network") {
+                    if let term = SafetyRules.blockedTerm(in: request) { error = SafetyRules.refusal(for: term) } else { showOnline = true }
+                }
+                .font(.subheadline)
+                .padding(.top, 6)
+            }
 
             HStack(spacing: 10) {
                 TextField("Décris la pièce, avec ses cotes", text: $request, axis: .vertical)
@@ -105,6 +113,12 @@ struct CreateView: View {
                 }
             }
         }
+        .sheet(isPresented: $showOnline) {
+            OnlineAISheet(kind: "creer", instructions: OnlineAssistant.specInstructions, prompt: request) { answer in
+                try apply(try OnlineAssistant.spec(fromJSON: answer))
+                error = nil
+            }
+        }
         .sheet(isPresented: $showExport) {
             ExportPanel(mesh: mesh, name: spec?.kind.displayName ?? "Pièce")
                 .presentationDetents([.medium, .large])
@@ -123,16 +137,20 @@ struct CreateView: View {
             return
         }
         do {
-            let s = try await PartAssistant().spec(for: request)
-            var built = try s.build()
-            if s.kind == .roundPlug || s.kind == .rectangularPlug { built = PlugBuilder.printable(built) }
-            withAnimation(Theme.spring) {
-                spec = s
-                mesh = built.placedOnBed()
-                saved = false
-            }
+            try apply(try await PartAssistant().spec(for: request))
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+
+    /// La fiche (de l'assistant de l'iPhone ou de l'IA en ligne) devient une pièce aux cotes.
+    private func apply(_ s: PartSpec) throws {
+        var built = try s.build()
+        if s.kind == .roundPlug || s.kind == .rectangularPlug { built = PlugBuilder.printable(built) }
+        withAnimation(Theme.spring) {
+            spec = s
+            mesh = built.placedOnBed()
+            saved = false
         }
     }
 }
