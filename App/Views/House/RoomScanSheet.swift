@@ -1,6 +1,7 @@
 import DesignSystem
 import GeometryKit
 import SwiftUI
+import simd
 #if canImport(RoomPlan)
 import RoomPlan
 #endif
