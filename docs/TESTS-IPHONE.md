@@ -1,9 +1,11 @@
-# Tests sur l'iPhone, v0.018.00 (scan Copier, 28/12/2026 soir)
+# Tests sur l'iPhone, v0.018.00 et v0.019.00 (scan Copier, 28/12/2026 soir)
 
-1. **Version** : Réglages, en bas. Tu lis « v0.018.00 ».
-2. **Conseils** : Copier → scan complet. Une fiche « Pour un bon scan » s'ouvre avant le premier tour (fond à motif, talc ou spray pour un objet translucide, tour par le dessus).
+1. **Version** : Réglages, en bas. Tu lis « v0.019.00 ».
+2. **Conseils** : Copier → scan complet. Une fiche « Pour un bon scan » s'ouvre (fond à motif, talc ou spray pour un objet translucide), avec deux boutons : « Scan libre » et « Scan guidé ».
 3. **Bol tel quel, sur le capot noir** : pendant le tour, l'iPhone doit afficher « Objet sans motif : un peu de talc ou de spray mat aidera » ou « Je ne vois pas l'objet ».
-4. **Bol talqué, sur une feuille de journal** : après le premier tour, la fiche propose « Tour par le dessus » en premier. Fais-le en penchant l'iPhone vers l'intérieur, puis « Terminer ». La pièce doit sortir creuse, avec le rebord et le bec.
+4. **Bol talqué, sur une feuille de journal** : après le premier tour, la fiche propose « Tour par le dessus » en premier. Fais-le en penchant l'iPhone vers l'intérieur, puis « Terminer ». La pièce doit sortir creuse, avec le rebord et le bec, et **debout** (avant, elle sortait couchée sur le côté).
+5. **Scan libre** : « Scan libre », règle la taille (12 cm pour le bol), touche le bol. Le maillage LiDAR se dessine en fil de fer, un dôme de points blancs entoure le bol et chaque point passe à l'orange quand l'angle est vu. Tourne dans tous les sens : le bandeau dit ce qui manque (« Passe au-dessus pour voir l'intérieur »).
+6. **Recalcul du scan libre** : « Terminer » après au moins 20 photos. Le recalcul dure quelques minutes ; le bol doit sortir à la bonne taille, sans la table. Dis-moi s'il sort penché ou à l'envers.
 
 # Tests sur l'iPhone, versions v0.012.00 à v0.017.00 (nuit du 28/12/2026)
 

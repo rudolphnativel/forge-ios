@@ -1,0 +1,124 @@
+#if !targetEnvironment(simulator)
+import DesignSystem
+import GeometryKit
+import ScanKit
+import SwiftUI
+
+/// Scan libre d'un objet : maillage LiDAR en direct, dôme des angles vus, recalcul sur l'iPhone.
+struct FreeCaptureView: View {
+    let mode: WorkMode
+    @Binding var path: NavigationPath
+    @State private var scanner = FreeScanner()
+    /// Taille de l'objet (plus grande dimension), en centimètres : règle la zone gardée.
+    @State private var sizeCm = 12.0
+
+    var body: some View {
+        Group {
+            switch scanner.phase {
+            case .reconstructing(let fraction):
+                progress(fraction)
+            case .done(let url):
+                ContentUnavailableView {
+                    Label("Objet scanné", systemImage: "checkmark.seal.fill")
+                } description: {
+                    Text("Le modèle 3D est prêt, à l'échelle réelle.")
+                } actions: {
+                    Button("Ouvrir dans \(mode.title)", systemImage: mode.systemImage) {
+                        path.append(Route.capturedModel(mode, url))
+                    }
+                    .buttonStyle(.glassProminent)
+                    .tint(Theme.accent)
+                }
+                .background(Theme.background.ignoresSafeArea())
+            case .failed(let message):
+                ContentUnavailableView {
+                    Label("Le scan n'a pas abouti", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Recommencer", systemImage: "arrow.clockwise") { scanner.restart() }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accent)
+                }
+            default:
+                camera
+            }
+        }
+        .onDisappear { scanner.stop() }
+    }
+
+    private var camera: some View {
+        ZStack {
+            FreeScanView(scanner: scanner)
+                .ignoresSafeArea()
+            VStack(spacing: 12) {
+                HintBanner(scanner.hint, systemImage: "circle.dotted.circle")
+                    .animation(Theme.spring, value: scanner.hint)
+                if let coverage = scanner.coverage {
+                    coverageCard(coverage)
+                }
+                Spacer()
+                controls
+            }
+            .padding(16)
+        }
+    }
+
+    private func coverageCard(_ c: ScanCoverage) -> some View {
+        HStack(spacing: 14) {
+            ProgressView(value: c.fraction)
+                .tint(Theme.accent)
+            Text("\(Int(c.fraction * 100)) %")
+                .font(.headline.monospacedDigit())
+            Label(c.hasTopView ? "Dessus vu" : "Dessus à voir",
+                  systemImage: c.hasTopView ? "checkmark.circle.fill" : "arrow.down.circle")
+                .font(.caption)
+                .foregroundStyle(c.hasTopView ? Theme.accent : .secondary)
+            Text("\(scanner.photoCount) photos")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch scanner.phase {
+        case .aiming:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Taille de l'objet : \(Int(sizeCm)) cm")
+                    .font(.subheadline.bold())
+                Slider(value: $sizeCm, in: 4...40, step: 1)
+                    .tint(Theme.accent)
+                    .onChange(of: sizeCm) { _, v in scanner.radius = Float(v / 100) }
+                Text("Puis touche l'objet à l'écran pour poser le dôme autour.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .glassEffect(.regular, in: .rect(cornerRadius: 18))
+            .onAppear { scanner.radius = Float(sizeCm / 100) }
+        case .scanning:
+            HStack(spacing: 12) {
+                GlassButton("Reprendre", systemImage: "arrow.counterclockwise") { scanner.restart() }
+                PrimaryButton("Terminer", systemImage: "cube") { scanner.finish() }
+                    .opacity(scanner.coverage?.isEnough == true ? 1 : 0.7)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func progress(_ fraction: Double) -> some View {
+        VStack(spacing: 18) {
+            ProgressView(value: fraction)
+                .tint(Theme.accent)
+                .frame(maxWidth: 260)
+            Text("Recalcul 3D sur l'iPhone…").font(.headline)
+            Text("\(Int(fraction * 100)) % · garde l'app ouverte, cela prend quelques minutes.")
+                .font(.subheadline).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+#endif

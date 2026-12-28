@@ -13,17 +13,26 @@ struct CaptureView: View {
     #endif
     /// Conseils de préparation, montrés avant le premier tour d'un objet.
     @State private var showTips = true
+    /// Scan libre (maillage LiDAR en direct) plutôt que le scan guidé d'Apple.
+    @State private var free = false
 
     var body: some View {
         #if targetEnvironment(simulator)
         ContentUnavailableView("Scan indisponible", systemImage: "camera.metering.unknown",
                                description: Text("Le scan complet fonctionne uniquement sur un iPhone Pro."))
         #else
-        content
-            .navigationTitle("Scan complet")
+        Group {
+            if free {
+                FreeCaptureView(mode: mode, path: $path)
+            } else {
+                content
+            }
+        }
+            .navigationTitle(free ? "Scan libre" : "Scan complet")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(isBusy)
-            .onAppear { if capture.phase == .idle { capture.start() } }
+            // Pour un objet, on choisit d'abord le scan (libre ou guidé) dans la fiche de conseils.
+            .onAppear { if mode == .body, capture.phase == .idle { capture.start() } }
             .onDisappear { if isBusy { capture.cancel() } }
             .sensoryFeedback(.success, trigger: capture.passCount)
         #endif
@@ -93,7 +102,8 @@ struct CaptureView: View {
         }
         .sheet(isPresented: Binding(get: { mode != .body && showTips && capture.passCount == 0 }, set: { showTips = $0 })) {
             tipsSheet
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
+                .interactiveDismissDisabled()
         }
         .sheet(isPresented: Binding(get: { capture.phase == .passCompleted }, set: { _ in })) {
             passSheet
@@ -173,8 +183,19 @@ struct CaptureView: View {
                 tip("drop", "Objet transparent, translucide, brillant ou tout uni : passe un peu de talc, de shampoing sec ou de spray mat. Ça s'essuie après.")
                 tip("arrow.triangle.2.circlepath", "Fais un tour à hauteur de l'objet, puis un tour par le dessus pour voir l'intérieur.")
                 tip("tortoise", "Bouge lentement, l'iPhone à 30 à 50 cm.")
-                PrimaryButton("C'est parti", systemImage: "camera.viewfinder") { showTips = false }
-                    .padding(.top, 6)
+                PrimaryButton("Scan libre", systemImage: "circle.dotted.circle") {
+                    showTips = false
+                    free = true
+                }
+                .padding(.top, 6)
+                Text("Tu tournes comme tu veux, tu vois le maillage se dessiner et les angles qui manquent.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                GlassButton("Scan guidé", systemImage: "camera.viewfinder") {
+                    showTips = false
+                    if capture.phase == .idle { capture.start() }
+                }
+                Text("L'iPhone te guide sur un tour, puis un tour par le dessus.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             .padding(24)
         }
