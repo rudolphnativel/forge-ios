@@ -1,3 +1,10 @@
+# Tests sur l'iPhone, v0.018.00 (scan Copier, 28/12/2026 soir)
+
+1. **Version** : Réglages, en bas. Tu lis « v0.018.00 ».
+2. **Conseils** : Copier → scan complet. Une fiche « Pour un bon scan » s'ouvre avant le premier tour (fond à motif, talc ou spray pour un objet translucide, tour par le dessus).
+3. **Bol tel quel, sur le capot noir** : pendant le tour, l'iPhone doit afficher « Objet sans motif : un peu de talc ou de spray mat aidera » ou « Je ne vois pas l'objet ».
+4. **Bol talqué, sur une feuille de journal** : après le premier tour, la fiche propose « Tour par le dessus » en premier. Fais-le en penchant l'iPhone vers l'intérieur, puis « Terminer ». La pièce doit sortir creuse, avec le rebord et le bec.
+
 # Tests sur l'iPhone, versions v0.012.00 à v0.017.00 (nuit du 28/12/2026)
 
 Installe la dernière version de `main` (voir README), puis fais les tests dans l'ordre. Chacun dit ce que tu dois voir.

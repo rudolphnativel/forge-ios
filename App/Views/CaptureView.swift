@@ -11,6 +11,8 @@ struct CaptureView: View {
     #if !targetEnvironment(simulator)
     @State private var capture = FullCapture()
     #endif
+    /// Conseils de préparation, montrés avant le premier tour d'un objet.
+    @State private var showTips = true
 
     var body: some View {
         #if targetEnvironment(simulator)
@@ -89,6 +91,10 @@ struct CaptureView: View {
             }
             .padding(16)
         }
+        .sheet(isPresented: Binding(get: { mode != .body && showTips && capture.passCount == 0 }, set: { showTips = $0 })) {
+            tipsSheet
+                .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: Binding(get: { capture.phase == .passCompleted }, set: { _ in })) {
             passSheet
                 .presentationDetents([.medium])
@@ -130,15 +136,56 @@ struct CaptureView: View {
             if mode == .body {
                 Text("Fais un deuxième tour un peu plus bas pour bien voir les jambes et le dessous des bras.")
                     .foregroundStyle(.secondary)
+                GlassButton("Encore un tour sans retourner", systemImage: "arrow.clockwise") { capture.anotherPass() }
+            } else if capture.passCount == 1 {
+                // Le premier tour est fait à hauteur de l'objet : le dessus et l'intérieur n'ont pas été vus.
+                Text("Maintenant, un tour plus haut : penche l'iPhone vers le bas pour bien voir le dessus et l'intérieur (un bol, une boîte, un trou).")
+                    .foregroundStyle(.secondary)
+                PrimaryButton("Tour par le dessus", systemImage: "arrow.up.and.down.circle") { capture.anotherPass() }
+                flipButton
             } else {
                 Text("Pour un objet complet, retourne-le pour scanner le dessous. Trois tours suffisent en général.")
                     .foregroundStyle(.secondary)
-                PrimaryButton("J'ai retourné l'objet", systemImage: "arrow.triangle.2.circlepath") { capture.flipped() }
+                flipButton
+                GlassButton("Encore un tour sans retourner", systemImage: "arrow.clockwise") { capture.anotherPass() }
             }
-            GlassButton("Encore un tour sans retourner", systemImage: "arrow.clockwise") { capture.anotherPass() }
             GlassButton("Terminer et créer le modèle 3D", systemImage: "cube") { capture.finish() }
         }
         .padding(24)
+    }
+
+    @ViewBuilder private var flipButton: some View {
+        if capture.lacksTexture {
+            Text("L'objet a peu de motif : une fois retourné, l'iPhone risque de ne pas le reconnaître. Un peu de talc ou de spray mat règle ça.")
+                .font(.footnote)
+                .foregroundStyle(Theme.accent)
+        }
+        GlassButton("J'ai retourné l'objet", systemImage: "arrow.triangle.2.circlepath") { capture.flipped() }
+    }
+
+    /// Ce qui fait réussir ou rater un scan, à lire avant de commencer.
+    private var tipsSheet: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Pour un bon scan").font(.title2.bold())
+                tip("sun.max", "Bonne lumière, sans ombre forte ni reflet.")
+                tip("square.grid.3x3", "Pose l'objet sur un fond avec du motif : une feuille de journal, une planche. Pas sur une surface noire ou brillante.")
+                tip("drop", "Objet transparent, translucide, brillant ou tout uni : passe un peu de talc, de shampoing sec ou de spray mat. Ça s'essuie après.")
+                tip("arrow.triangle.2.circlepath", "Fais un tour à hauteur de l'objet, puis un tour par le dessus pour voir l'intérieur.")
+                tip("tortoise", "Bouge lentement, l'iPhone à 30 à 50 cm.")
+                PrimaryButton("C'est parti", systemImage: "camera.viewfinder") { showTips = false }
+                    .padding(.top, 6)
+            }
+            .padding(24)
+        }
+    }
+
+    private func tip(_ symbol: String, _ text: String) -> some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(Theme.accent)
+        }
     }
 
     private func progress(_ fraction: Double) -> some View {
