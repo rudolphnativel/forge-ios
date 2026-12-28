@@ -40,6 +40,8 @@ struct CreateView: View {
     @State private var isThinking = false
     @State private var error: String?
     @State private var note: String?
+    /// Question posée quand une cote manque (F-61) : on touche une réponse au lieu de la deviner.
+    @State private var question: FreeQuestion?
     @State private var showExport = false
     @State private var showEditor = false
     @State private var showProjects = false
@@ -52,7 +54,8 @@ struct CreateView: View {
     private let ideas = [
         "Bouchon de 30 mm, 8 mm d'épaisseur, avec un pas de vis M8 au milieu",
         "Plaque 80 × 50 × 4 mm avec quatre trous de 4 mm",
-        "Entretoise extérieur 12 mm, intérieur 6,2 mm, hauteur 15 mm",
+        "Bouchon pour bouteille d'eau, qui se visse",
+        "Boîte 60 × 40 × 30 évidée, paroi 2 mm",
         "Vis M6 longueur 30",
     ]
 
@@ -137,6 +140,21 @@ struct CreateView: View {
                 Label(note, systemImage: "checkmark.circle")
                     .font(.footnote).foregroundStyle(.secondary)
                     .padding(.horizontal, 20).padding(.top, 6)
+            }
+            if let question {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(question.text, systemImage: "questionmark.bubble").font(.subheadline.weight(.semibold))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(question.choices, id: \.self) { choice in
+                                Button(choice.label) { answer(choice) }
+                                    .buttonStyle(.glassProminent)
+                                    .tint(Theme.accent)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.top, 8)
             }
             if !request.trimmingCharacters(in: .whitespaces).isEmpty && !isThinking {
                 Button("Demander à l'IA en ligne", systemImage: "network") {
@@ -318,25 +336,38 @@ struct CreateView: View {
             error = SafetyRules.refusal(for: term)
             return
         }
+        // Une cote importante manque : on demande au lieu de deviner (F-61).
+        if let q = FreeAssistant.question(for: text) {
+            withAnimation(Theme.spring) { question = q }
+            return
+        }
+        question = nil
         isThinking = true
         defer { isThinking = false }
         do {
             let assistant = FreeAssistant()
             if let part {
                 let next = try await assistant.modify(part, with: text, start: startingPiece)
-                apply(next, note: "C'est fait : « \(text) ».")
+                apply(next, note: FreeAssistant.understanding(of: next))
             } else {
                 var next = try await assistant.create(text, start: startingPiece)
                 // Sur une pièce de départ, la nouvelle pièce se pose sur son dessus.
                 if let s = startingPiece, includeStart {
                     for i in next.elements.indices { next.elements[i].z += s.size.z - 0.05 }
                 }
-                apply(next, note: "Retouche-la en phrase (« plus haut de 5 mm ») ou avec « Cotes ».")
+                apply(next, note: FreeAssistant.understanding(of: next) + " Retouche-la en phrase ou avec « Cotes ».")
             }
             request = ""
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// La réponse touchée complète la phrase, puis on construit.
+    private func answer(_ choice: FreeQuestion.Choice) {
+        request = request.trimmingCharacters(in: .whitespacesAndNewlines) + ", " + choice.answer
+        question = nil
+        Task { await send() }
     }
 
     private func apply(_ next: FreePart, note: String) {
@@ -462,6 +493,18 @@ struct FreePartEditor: View {
                         if [.box, .profile].contains(e.shape) { MMField(label: "Longueur", value: $e.length) }
                         if e.shape == .cone { MMField(label: "Diamètre du haut", value: $e.length) }
                         MMField(label: e.shape == .threadedRod ? "Longueur" : "Hauteur", value: $e.height)
+                        Toggle("Creuse au lieu d'ajouter", isOn: Binding(get: { e.isCut }, set: { e.cut = $0 ? true : nil; if $0 { e.wall = nil } }))
+                        if e.isCut && e.shape == .cylinder {
+                            Toggle("Filet à l'intérieur (se visse)", isOn: Binding(get: { e.pitch > 0 },
+                                                                                  set: { e.pitch = $0 ? (FreePart.isoPitch(for: e.width) ?? 1.5) : 0 }))
+                            if e.pitch > 0 { MMField(label: "Pas du filet", value: $e.pitch) }
+                        }
+                        if !e.isCut && [.cylinder, .box, .hexagon, .profile].contains(e.shape) && !e.lying {
+                            Toggle("Évidée, ouverte en haut", isOn: Binding(get: { e.wall != nil }, set: { e.wall = $0 ? 2 : nil }))
+                            if e.wall != nil {
+                                MMField(label: "Paroi", value: Binding(get: { e.wall ?? 2 }, set: { e.wall = $0 }))
+                            }
+                        }
                         if e.shape == .box { MMField(label: "Rayon des angles", value: $e.cornerRadius) }
                         if e.shape == .threadedRod { MMField(label: "Pas du filet", value: $e.pitch) }
                         DisclosureGroup("Position") {

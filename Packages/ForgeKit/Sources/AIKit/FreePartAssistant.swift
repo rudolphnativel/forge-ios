@@ -85,8 +85,12 @@ public struct FreeAssistant: Sendable {
     "rayon_angles" (boîte), "pas" (tige filetée, 0 sinon), "x", "y", "z" (centre de la base ; z = hauteur où elle commence), \
     "rotation" (degrés autour de la verticale), "couchee" (vrai si son axe est horizontal), \
     "trous": [{"diametre", "x", "y" (par rapport au centre de la forme), "profondeur" (0 = débouchant), "pas" (0 = lisse ; pour un taraudage M8, diametre 8 et pas 1.25)}].
-    Règles : une forme posée sur une autre commence à la hauteur du dessus de l'autre (z). Un trou ne perce que la forme où il est écrit : \
-    s'il traverse deux formes empilées, écris-le dans les deux. Garde 1 mm de matière autour de chaque trou. \
+    "creux" (vrai si la forme retire de la matière : poche, fente, logement d'écrou ou d'aimant, intérieur d'un bouchon), \
+    "paroi" (épaisseur gardée si la forme est évidée et ouverte en haut, 0 sinon), \
+    "pas" d'un cylindre creux = filet intérieur (bouchon qui se visse sur un goulot), "profondeur_filet". \
+    Règles : une forme posée sur une autre commence à la hauteur du dessus de l'autre (z). Un trou débouchant traverse toute la pièce ; \
+    un trou borgne ne perce que la forme où il est écrit. Garde 1 mm de matière autour de chaque trou. \
+    Une forme creuse doit toucher une forme pleine ; il faut au moins une forme pleine. \
     Les pas ISO : M3 0.5, M4 0.7, M5 0.8, M6 1, M8 1.25, M10 1.5, M12 1.75. \
     Une forme « contour_scanne » vient d'un relevé : garde-la telle quelle (tu peux changer ses cotes, sa hauteur, ses trous). \
     Quand on te donne la pièce actuelle, rends la pièce complète modifiée, sans repartir de zéro. \
@@ -103,6 +107,60 @@ public struct FreeAssistant: Sendable {
     }
 }
 
+// MARK: - Dire ce qu'on a compris, demander au lieu de deviner (F-61)
+
+/// Question posée quand une cote importante manque : un choix touche, sa réponse s'ajoute à la phrase.
+public struct FreeQuestion: Sendable, Equatable {
+    public struct Choice: Sendable, Equatable, Hashable {
+        public var label: String
+        /// Ce qui est ajouté à la demande quand on touche ce choix.
+        public var answer: String
+    }
+    public var text: String
+    public var choices: [Choice]
+}
+
+extension FreeAssistant {
+    /// La question à poser avant de construire, ou nil si la demande est assez précise.
+    public static func question(for request: String) -> FreeQuestion? {
+        let t = FreeRules.lower(request)
+        let hasNumber = !RuleBasedParser.numbers(in: t).isEmpty
+        let bottle = t.contains("bouteille") || t.contains("goulot")
+        // Une vis ou un taraudage sans taille.
+        let screw = t.contains("vis") || t.contains("taraud") || t.contains("filet")
+        if screw, !bottle, !FreeRules.threadDiameterIsM(t),
+           FreeRules.threadDiameter(in: t) == nil,
+           RuleBasedParser.value(after: ["vis de", "boulon de"], in: t) == nil {
+            return FreeQuestion(text: "Quelle taille de vis ?",
+                                choices: [3, 4, 5, 6, 8, 10].map { FreeQuestion.Choice(label: "M\(Int($0))", answer: "M\(Int($0))") })
+        }
+        // Un trou sans diamètre.
+        if t.contains("trou"), !screw,
+           RuleBasedParser.value(after: ["trous de", "trou de", "trou d'", "trous d'", "trou", "trous"], in: t) == nil,
+           !(t.contains("bouchon") && hasNumber) {
+            return FreeQuestion(text: "Quel diamètre pour le trou ?",
+                                choices: [3, 4, 5, 6, 8].map { FreeQuestion.Choice(label: "\(Int($0)) mm", answer: "trou de \(Int($0)) mm") })
+        }
+        // Un aimant sans taille.
+        if t.contains("aimant"), RuleBasedParser.value(after: ["aimant"], in: t) == nil {
+            return FreeQuestion(text: "Quelle taille d'aimant (diamètre × épaisseur) ?",
+                                choices: [("6 × 3", 6.0, 3.0), ("8 × 3", 8, 3), ("10 × 3", 10, 3), ("12 × 5", 12, 5)].map {
+                                    FreeQuestion.Choice(label: "\($0.0) mm", answer: "aimant \(Int($0.1)) × \(Int($0.2))")
+                                })
+        }
+        return nil
+    }
+
+    /// Phrase qui dit ce que la pièce est devenue : « J'ai compris : … ».
+    public static func understanding(of part: FreePart) -> String {
+        let parts = part.elements.map { e -> String in
+            let s = e.summary
+            return s.prefix(1).lowercased() + s.dropFirst()
+        }
+        return "J'ai compris : " + parts.joined(separator: " ; ") + "."
+    }
+}
+
 // MARK: - JSON de la pièce libre (clés en français)
 
 public enum FreePartCodec {
@@ -114,7 +172,10 @@ public enum FreePartCodec {
                 "x": r(e.x), "y": r(e.y), "z": r(e.z), "rotation": r(e.rotation), "couchee": e.lying,
             ]
             if e.shape == .box { o["rayon_angles"] = r(e.cornerRadius) }
-            if e.shape == .threadedRod { o["pas"] = r(e.pitch) }
+            if e.shape == .threadedRod || (e.isCut && e.pitch > 0) { o["pas"] = r(e.pitch) }
+            if e.isCut { o["creux"] = true }
+            if let wall = e.wall { o["paroi"] = r(wall) }
+            if let d = e.threadDepth { o["profondeur_filet"] = r(d) }
             if !e.holes.isEmpty {
                 o["trous"] = e.holes.map { h -> [String: Any] in
                     ["diametre": r(h.diameter), "x": r(h.x), "y": r(h.y), "profondeur": r(h.depth ?? 0), "pas": r(h.threadPitch ?? 0)]
@@ -154,6 +215,12 @@ public enum FreePartCodec {
             e.z = OnlineAssistant.clamp(n("z") ?? 0, -300, 300)
             e.rotation = n("rotation") ?? 0
             e.lying = f["couchee"] as? Bool ?? false
+            if f["creux"] as? Bool == true { e.cut = true }
+            if let wall = n("paroi"), wall > 0 { e.wall = OnlineAssistant.clamp(wall, 0.8, 50) }
+            if e.isCut, shape == .cylinder, let p = n("pas"), p > 0 {
+                e.pitch = OnlineAssistant.clamp(p, 0.35, 6)
+                if let d = n("profondeur_filet"), d > 0 { e.threadDepth = OnlineAssistant.clamp(d, 0.2, 3) }
+            }
             if shape == .threadedRod {
                 let p = n("pas") ?? 0
                 e.pitch = p > 0 ? OnlineAssistant.clamp(p, 0.35, 6) : (FreePart.isoPitch(for: e.width) ?? 1.25)
@@ -241,6 +308,10 @@ struct GeneratedShape {
     var z: Double
     @Guide(description: "Vrai si l'axe de la forme est horizontal")
     var couchee: Bool
+    @Guide(description: "Vrai si la forme retire de la matière (poche, fente, logement, intérieur d'un bouchon)")
+    var creux: Bool
+    @Guide(description: "Épaisseur de paroi si la forme est évidée et ouverte en haut, 0 sinon")
+    var paroi: Double
     var trous: [GeneratedHole]
 }
 
@@ -260,7 +331,7 @@ enum OnDeviceFree {
             "formes": g.formes.map { f -> [String: Any] in
                 [
                     "forme": f.forme, "largeur": f.largeur, "longueur": f.longueur, "hauteur": f.hauteur, "pas": f.pas,
-                    "x": f.x, "y": f.y, "z": f.z, "couchee": f.couchee,
+                    "x": f.x, "y": f.y, "z": f.z, "couchee": f.couchee, "creux": f.creux, "paroi": f.paroi,
                     "trous": f.trous.map { ["diametre": $0.diametre, "x": $0.x, "y": $0.y, "profondeur": $0.profondeur, "pas": $0.pas] },
                 ]
             },
@@ -300,6 +371,29 @@ enum FreeRules {
     static func create(_ request: String) -> FreePart? {
         let t = lower(request)
         let nums = RuleBasedParser.numbers(in: t)
+        // Bouchon qui se visse sur un goulot (F-58) : le pas vient du goulot normalisé.
+        if t.contains("bouteille") || t.contains("goulot") {
+            let neck: BottleNeck
+            if t.contains("38") || t.contains("jus") || t.contains("lait") { neck = BottleNeck.all[2] }
+            else if t.contains("1810") || t.contains("ancien") { neck = BottleNeck.all[1] }
+            else { neck = BottleNeck.all[0] }
+            return FreePart.bottleCap(neck)
+        }
+        // Boîte, bac ou pot évidé (F-57).
+        if ["évid", "evid", "creuse", "creux", "bac", "boîte", "boite", "pot ", "godet"].contains(where: { t.contains($0) }), nums.count >= 2,
+           !t.contains("trou") {
+            let wall = RuleBasedParser.value(after: ["paroi de", "paroi", "parois de", "parois", "épaisseur de", "épaisseur"], in: t) ?? 2
+            let dims = nums.filter { $0 != wall }
+            let round = t.contains("pot") || t.contains("godet") || t.contains("rond") || t.contains("cylindr")
+            var p: FreePart
+            if round {
+                p = FreePart(name: "Pot", elements: [FreeElement(shape: .cylinder, width: dims[0], height: dims.count > 1 ? dims[1] : dims[0], wall: wall)])
+            } else {
+                let w = dims[0], l = dims.count > 1 ? dims[1] : w, h = dims.count > 2 ? dims[2] : min(w, l) / 2
+                p = FreePart(name: "Boîte", elements: [FreeElement(shape: .box, width: w, length: l, height: h, cornerRadius: min(3, min(w, l) / 6), wall: wall)])
+            }
+            return (try? p.build()) != nil ? p : nil
+        }
         if t.contains("écrou") || t.contains("ecrou") {
             return FreePart.nut(thread: threadDiameter(in: t) ?? nums.first ?? 8)
         }
@@ -378,6 +472,9 @@ enum FreeRules {
         var p = part
         guard !p.elements.isEmpty else { return nil }
         let i = target(in: t, part: p)
+        // Poche, fente, logement : ce n'est pas un trou ni un taraudage de la forme.
+        let cutWords = ["poche", "fente", "logement", "aimant", "encoche"].contains { t.contains($0) }
+        let hollowWords = ["évide", "evide", "évidé", "évider", "vide l'intérieur", "creuse l'intérieur", "creuse-la", "creuse-le"].contains { t.contains($0) }
 
         // Trous retirés.
         if ["sans trou", "enlève les trous", "enleve les trous", "supprime les trous", "retire les trous", "bouche les trous"].contains(where: { t.contains($0) }) {
@@ -398,7 +495,7 @@ enum FreeRules {
         } else if let d = RuleBasedParser.value(after: ["moins large de", "plus petit de", "plus petite de", "plus fin de", "plus fine de"], in: t) {
             p.elements[i].width = max(0.4, p.elements[i].width - d)
             if p.elements[i].shape == .box { p.elements[i].length = max(0.4, p.elements[i].length - d) }
-        } else if !t.contains("trou"), let v = RuleBasedParser.value(after: ["diamètre de", "diamètre", "diametre", "largeur de", "largeur"], in: t) {
+        } else if !t.contains("trou"), !cutWords, let v = RuleBasedParser.value(after: ["diamètre de", "diamètre", "diametre", "largeur de", "largeur"], in: t) {
             p.elements[i].width = v
         }
         if let v = RuleBasedParser.value(after: ["longueur de", "longueur", "long de"], in: t) {
@@ -410,10 +507,10 @@ enum FreeRules {
         if t.contains("debout") { p.elements[i].lying = false }
 
         // Trous et taraudages.
-        let threaded = wantsThread(t)
+        let threaded = wantsThread(t) && !cutWords
         let holeDiameter = threaded ? threadDiameter(in: t) : RuleBasedParser.value(after: ["trous de", "trou de", "perçage de", "percage de", "perce de", "percé de"], in: t)
         let adds = t.contains("ajoute") || t.contains("rajoute") || t.contains("perce") || t.contains("avec") || threaded
-        if let d = holeDiameter, adds, p.elements[i].shape.acceptsHoles {
+        if !cutWords, let d = holeDiameter, adds, p.elements[i].shape.acceptsHoles {
             let count = holeCount(in: t)
             let hole = FreeHole(diameter: d, threadPitch: threaded ? isoPitch(d) : nil)
             if count == 1 && (t.contains("milieu") || t.contains("centre") || p.elements[i].holes.isEmpty || threaded) {
@@ -433,11 +530,25 @@ enum FreeRules {
                 if p.elements[k].shape == .threadedRod { p.elements[k].width = d; p.elements[k].pitch = isoPitch(d) }
             }
         }
-        if let v = RuleBasedParser.value(after: ["profondeur de", "profondeur", "profond de"], in: t), !p.elements[i].holes.isEmpty {
+        if !cutWords, let v = RuleBasedParser.value(after: ["profondeur de", "profondeur", "profond de"], in: t), !p.elements[i].holes.isEmpty {
             for h in p.elements[i].holes.indices { p.elements[i].holes[h].depth = v }
         }
         if t.contains("débouchant") || t.contains("debouchant") || t.contains("traversant") {
             for h in p.elements[i].holes.indices { p.elements[i].holes[h].depth = nil }
+        }
+
+        // Évider (F-57).
+        if hollowWords {
+            let wall = RuleBasedParser.value(after: ["paroi de", "paroi", "parois de", "parois"], in: t) ?? 2
+            if [.cylinder, .box, .hexagon, .profile].contains(p.elements[i].shape) { p.elements[i].wall = wall }
+        } else if let wall = RuleBasedParser.value(after: ["paroi de", "paroi", "parois de", "parois"], in: t), p.elements[i].wall != nil {
+            p.elements[i].wall = wall
+        } else if t.contains("plein") || t.contains("bouche l'intérieur") {
+            p.elements[i].wall = nil
+        }
+        // Poche, fente, logement d'écrou ou d'aimant : une forme qui creuse depuis le dessus (F-57).
+        if !hollowWords, !t.contains("trou"), let cut = cutElement(in: t, on: p.elements[i]) {
+            p.elements.append(cut)
         }
 
         // Nouvelle forme posée sur le dessus.
@@ -471,6 +582,48 @@ enum FreeRules {
                 .max { part.elements[$0].width < part.elements[$1].width } ?? 0
         }
         return 0
+    }
+
+    /// Cote sur plats des écrous ISO, pour leur logement.
+    static let nutFlats: [Double: Double] = [3: 5.5, 4: 7, 5: 8, 6: 10, 8: 13, 10: 16, 12: 18]
+
+    /// « poche ronde de 20, profonde de 5 », « fente de 3 × 15 », « logement d'aimant 10 × 3 », « logement d'écrou M5 ».
+    static func cutElement(in t: String, on e: FreeElement) -> FreeElement? {
+        let top = e.z + (e.lying ? e.width : e.height)
+        let depthWord = RuleBasedParser.value(after: ["profonde de", "profond de", "profondeur de", "profondeur"], in: t)
+        func fromTop(_ shape: FreeShape, _ w: Double, _ l: Double, _ depth: Double) -> FreeElement {
+            FreeElement(shape: shape, width: w, length: l, height: depth + 1, cornerRadius: shape == .box ? min(1, min(w, l) / 4) : 0,
+                        x: e.x, y: e.y, z: top - depth, cut: true)
+        }
+        if t.contains("aimant") {
+            let n = RuleBasedParser.numbers(in: String(t[t.range(of: "aimant")!.upperBound...]))
+            guard let d = n.first else { return nil }
+            let h = n.dropFirst().first ?? 3
+            return fromTop(.cylinder, d + 0.2, 0, h + 0.2)
+        }
+        if t.contains("écrou") || t.contains("ecrou") {
+            guard let m = threadDiameter(in: t) ?? RuleBasedParser.numbers(in: t).first else { return nil }
+            let flats = (nutFlats[m] ?? (m * 1.6).rounded()) + 0.3
+            return fromTop(.hexagon, flats, 0, depthWord ?? (m * 0.8).rounded() + 0.2)
+        }
+        if t.contains("fente") {
+            let n = RuleBasedParser.numbers(in: String(t[t.range(of: "fente")!.upperBound...]))
+            guard let w = n.first else { return nil }
+            let l = n.dropFirst().first ?? w * 4
+            // Fente débouchante : elle traverse la forme.
+            var c = fromTop(.box, l, w, depthWord ?? (e.lying ? e.width : e.height) + 1)
+            c.cornerRadius = min(w / 2 - 0.01, 3)
+            return c
+        }
+        if t.contains("poche") || t.contains("creuse") || t.contains("encoche") || t.contains("logement") {
+            let key = ["poche", "creuse", "encoche", "logement"].first { t.contains($0) }!
+            let n = RuleBasedParser.numbers(in: String(t[t.range(of: key)!.upperBound...]))
+            guard let w = n.first else { return nil }
+            let square = t.contains("carr") || t.contains("rect")
+            let l = square ? (n.dropFirst().first(where: { $0 != depthWord }) ?? w) : 0
+            return fromTop(square ? .box : .cylinder, w, l, depthWord ?? max(1, (e.lying ? e.width : e.height) / 2))
+        }
+        return nil
     }
 
     static func holeCount(in t: String) -> Int {

@@ -85,4 +85,75 @@ final class FreeAssistantTests: XCTestCase {
         XCTAssertTrue(prompt.contains("hexagone"))
         XCTAssertTrue(prompt.contains("Modification demandée : ajoute une poignée"))
     }
+
+    // MARK: v0.012 : creuser, évider, visser, demander
+
+    func testBottleCapForWater() throws {
+        let cap = try XCTUnwrap(FreeRules.create("un bouchon pour bouteille d'eau"))
+        XCTAssertTrue(cap.elements.contains { $0.isCut && $0.pitch == 2.7 })
+        XCTAssertNoThrow(try cap.build())
+        let juice = try XCTUnwrap(FreeRules.create("bouchon pour goulot de jus 38 mm"))
+        XCTAssertEqual(juice.elements.first { $0.isCut }?.pitch, 3.2)
+    }
+
+    func testHollowBoxFromAPhrase() throws {
+        let box = try XCTUnwrap(FreeRules.create("boîte 40 × 40 × 20 évidée, paroi 2 mm"))
+        XCTAssertEqual(box.elements[0].wall, 2)
+        XCTAssertEqual(box.elements[0].height, 20)
+        XCTAssertNoThrow(try box.build())
+    }
+
+    func testHollowThenThickerWall() throws {
+        let plate = FreePart(elements: [FreeElement(shape: .box, width: 50, length: 40, height: 20)])
+        let hollow = try XCTUnwrap(FreeRules.modify(plate, with: "évide-la, paroi de 3 mm"))
+        XCTAssertEqual(hollow.elements[0].wall, 3)
+        XCTAssertEqual(hollow.elements.count, 1, "évider n'ajoute pas de forme")
+        let thicker = try XCTUnwrap(FreeRules.modify(hollow, with: "paroi de 4"))
+        XCTAssertEqual(thicker.elements[0].wall, 4)
+    }
+
+    func testPocketAndMagnetAndNutSeat() throws {
+        let block = FreePart(elements: [FreeElement(shape: .box, width: 50, length: 50, height: 12)])
+        let pocket = try XCTUnwrap(FreeRules.modify(block, with: "creuse une poche ronde de 20 mm profonde de 5"))
+        let cut = try XCTUnwrap(pocket.elements.last)
+        XCTAssertTrue(cut.isCut)
+        XCTAssertEqual(cut.width, 20)
+        XCTAssertEqual(cut.z, 7, accuracy: 0.001)
+        XCTAssertNoThrow(try pocket.build())
+
+        let magnet = try XCTUnwrap(FreeRules.modify(block, with: "ajoute un logement pour un aimant de 10 × 3"))
+        XCTAssertEqual(magnet.elements.last?.width ?? 0, 10.2, accuracy: 0.001)
+        XCTAssertTrue(magnet.elements[0].holes.isEmpty, "un logement n'est pas un trou")
+
+        let nut = try XCTUnwrap(FreeRules.modify(block, with: "logement d'écrou M5"))
+        XCTAssertEqual(nut.elements.last?.shape, .hexagon)
+        XCTAssertEqual(nut.elements.last?.width ?? 0, 8.3, accuracy: 0.001)
+        XCTAssertTrue(nut.elements[0].holes.isEmpty)
+        XCTAssertNoThrow(try nut.build())
+    }
+
+    func testAsksForTheScrewSizeInsteadOfGuessing() {
+        XCTAssertEqual(FreeAssistant.question(for: "un bouchon de 30 mm avec un pas de vis au milieu")?.choices.first?.answer, "M3")
+        XCTAssertNil(FreeAssistant.question(for: "Bouchon de 30 mm, 8 mm d'épaisseur, avec un pas de vis M8 au milieu"))
+        XCTAssertNotNil(FreeAssistant.question(for: "une plaque de 60 × 40 avec un trou au milieu"))
+        XCTAssertNil(FreeAssistant.question(for: "plaque 80 × 50 × 4 mm avec quatre trous de 4 mm"))
+        XCTAssertNil(FreeAssistant.question(for: "un bouchon pour bouteille d'eau"))
+    }
+
+    func testSaysWhatItUnderstood() throws {
+        let cap = try XCTUnwrap(FreeRules.create("Bouchon de 30 mm, 8 mm d'épaisseur, avec un pas de vis M8 au milieu"))
+        let text = FreeAssistant.understanding(of: cap)
+        XCTAssertTrue(text.hasPrefix("J'ai compris : cylindre"))
+        XCTAssertTrue(text.contains("M8"))
+    }
+
+    func testCutsTravelThroughJSON() throws {
+        let cap = FreePart.bottleCap()
+        let back = try FreePartCodec.part(fromJSON: FreePartCodec.json(cap), original: nil)
+        XCTAssertEqual(back.elements[1].isCut, true)
+        XCTAssertEqual(back.elements[1].pitch, 2.7, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(back.elements[1].threadDepth), 1.15, accuracy: 0.01)
+        let box = FreePart.hollowBox()
+        XCTAssertEqual(try FreePartCodec.part(fromJSON: FreePartCodec.json(box), original: nil).elements[0].wall, 2)
+    }
 }

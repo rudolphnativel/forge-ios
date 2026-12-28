@@ -78,10 +78,19 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
     public var holes: [FreeHole]
     /// Contour relevé (scan d'un trou, projet Combler) pour la forme `profile`.
     public var profile: Contour?
+    /// Forme qui creuse au lieu d'ajouter (F-57) : poche, fente, logement, intérieur d'un bouchon.
+    public var cut: Bool?
+    /// Forme évidée (F-57) : épaisseur de paroi gardée, ouverte en haut.
+    public var wall: Double?
+    /// Profondeur du filet d'une forme creusée et filetée (F-58) ; par défaut 0,6 × pas.
+    public var threadDepth: Double?
+
+    public var isCut: Bool { cut ?? false }
 
     public init(id: UUID = UUID(), shape: FreeShape, width: Double, length: Double = 0, height: Double,
                 cornerRadius: Double = 0, pitch: Double = 0, x: Double = 0, y: Double = 0, z: Double = 0,
-                rotation: Double = 0, lying: Bool = false, holes: [FreeHole] = [], profile: Contour? = nil) {
+                rotation: Double = 0, lying: Bool = false, holes: [FreeHole] = [], profile: Contour? = nil,
+                cut: Bool? = nil, wall: Double? = nil, threadDepth: Double? = nil) {
         self.id = id
         self.shape = shape
         self.width = width
@@ -96,6 +105,9 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
         self.lying = lying
         self.holes = holes
         self.profile = profile
+        self.cut = cut
+        self.wall = wall
+        self.threadDepth = threadDepth
     }
 
     /// Description courte en français : « Cylindre Ø 30 × 6 mm, trou taraudé M8 ».
@@ -111,6 +123,11 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
         case .threadedRod: s = "Tige filetée \(FreePart.threadName(diameter: width, pitch: pitch)) × \(f(height)) mm"
         case .profile: s = "Contour relevé \(f(width)) × \(f(length)) × \(f(height)) mm"
         }
+        if isCut {
+            s = "Creux : " + s.prefix(1).lowercased() + s.dropFirst()
+            if pitch > 0 { s += ", fileté pas \(f(pitch))" }
+        }
+        if let wall { s += ", évidé (paroi \(f(wall)) mm)" }
         if lying { s += ", couché" }
         if !holes.isEmpty {
             let parts = holes.map { h -> String in
@@ -133,6 +150,9 @@ public enum FreePartError: Error, Equatable, LocalizedError {
     case holeNotAllowed(String)
     case badThread(String)
     case missingProfile
+    case onlyCuts
+    case cannotHollow(String)
+    case wallTooThin(String)
 
     public var errorDescription: String? {
         switch self {
@@ -144,6 +164,9 @@ public enum FreePartError: Error, Equatable, LocalizedError {
         case .holeNotAllowed(let w): "\(w) : on ne perce que les cylindres, boîtes, hexagones et contours."
         case .badThread(let w): "\(w) : ce filetage n'est pas réalisable (diamètre 3 mm et pas entre 0,35 et 6 mm)."
         case .missingProfile: "Le contour relevé est introuvable. Choisis à nouveau le projet de départ."
+        case .onlyCuts: "Il n'y a que des formes qui creusent : ajoute une forme pleine à creuser."
+        case .cannotHollow(let w): "\(w) : on n'évide que les cylindres, boîtes, hexagones et contours debout."
+        case .wallTooThin(let w): "\(w) : la paroi doit faire au moins 0,8 mm et laisser un creux."
         }
     }
 }
@@ -160,18 +183,258 @@ public struct FreePart: Codable, Sendable, Equatable {
 
     public var summary: String { elements.map(\.summary).joined(separator: " + ") }
 
-    /// Vérifie toutes les cotes et construit la pièce.
+    /// Vérifie toutes les cotes et construit la pièce (F-55, F-57).
+    ///
+    /// Les formes pleines sont posées les unes contre les autres (le trancheur les réunit). Les formes
+    /// creuses, l'intérieur des formes évidées et les trous débouchants traversent toute la pièce :
+    /// sur une forme droite, ils deviennent des trous de ses tranches (construction exacte et fermée) ;
+    /// sinon, le moteur de creusement (CSG) les retire du volume.
     public func build() throws -> Mesh {
         guard !elements.isEmpty else { throw FreePartError.empty }
+        let labels = elements.enumerated().map { i, e in "Forme \(i + 1) (\(e.shape.displayName.lowercased()))" }
+        let adds = elements.indices.filter { !elements[$0].isCut }
+        guard !adds.isEmpty else { throw FreePartError.onlyCuts }
+
+        // Ce qui creuse, en coordonnées de la pièce.
+        var tools: [Tool] = []
+        for (i, e) in elements.enumerated() where e.isCut {
+            try Self.checkSizes(e, label: labels[i])
+            tools.append(Tool(owner: i, element: e, z0: e.z, z1: e.z + e.height, mesh: try Self.build(e, label: labels[i])))
+        }
+        if adds.count > 1 {
+            // Un trou débouchant traverse aussi les autres formes.
+            for i in adds where !elements[i].lying {
+                let e = elements[i]
+                for h in e.holes where h.depth == nil {
+                    var col = FreeElement(shape: .cylinder, width: Self.drilled(h), height: Self.maxSize * 2 + 2,
+                                          x: h.x, y: h.y, z: -Self.maxSize - 1)
+                    col = Self.transform(col, by: e)
+                    tools.append(Tool(owner: i, element: col, z0: col.z, z1: col.z + col.height,
+                                      mesh: Self.place(extrude(.circle(diameter: col.width, segments: 48), from: 0, to: col.height), col)))
+                }
+            }
+        }
+
         var mesh = Mesh()
-        for (i, e) in elements.enumerated() {
-            mesh.append(try Self.build(e, label: "Forme \(i + 1) (\(e.shape.displayName.lowercased()))"))
+        for i in adds {
+            mesh.append(try Self.buildAdded(elements[i], index: i, label: labels[i], tools: tools.filter { $0.owner != i }))
+        }
+        // Filets intérieurs des formes creusées (bouchon qui se visse, F-58).
+        for (i, e) in elements.enumerated() where e.isCut && e.pitch > 0 && e.shape == .cylinder {
+            guard e.pitch >= 0.35, e.pitch <= 6, e.width >= 3 else { throw FreePartError.badThread(labels[i]) }
+            let start = min(1.2, e.height / 4)
+            let turns = (e.height - start - e.pitch) / e.pitch
+            guard turns > 0.5 else { continue }
+            let depth = e.threadDepth ?? 0.6 * e.pitch
+            let rib = AddOns.helicalRib(radius: e.width / 2 + 0.2, depth: depth, width: e.pitch * 0.45,
+                                        pitch: e.pitch, turns: turns, startZ: start)
+            mesh.append(Self.place(rib, e))
         }
         if let b = mesh.bounds {
             let size = b.max - b.min
             if max(size.x, size.y, size.z) > 300 { throw FreePartError.tooBig("La pièce") }
         }
         return mesh
+    }
+
+    /// Une forme qui creuse, déjà placée dans la pièce.
+    struct Tool {
+        var owner: Int
+        var element: FreeElement
+        var z0: Double
+        var z1: Double
+        var mesh: Mesh
+    }
+
+    /// Place un élément décrit dans le repère de `parent` (non couché) dans le repère de la pièce.
+    static func transform(_ child: FreeElement, by parent: FreeElement) -> FreeElement {
+        var c = child
+        let a = parent.rotation * .pi / 180
+        c.x = parent.x + cos(a) * child.x - sin(a) * child.y
+        c.y = parent.y + sin(a) * child.x + cos(a) * child.y
+        c.z = parent.z + child.z
+        c.rotation = parent.rotation + child.rotation
+        return c
+    }
+
+    static let prismShapes: Set<FreeShape> = [.cylinder, .box, .hexagon, .profile]
+
+    static func checkSizes(_ e: FreeElement, label: String) throws {
+        for v in [e.width, e.height] + ([.box, .cone, .profile].contains(e.shape) ? [e.length] : []) {
+            if v < minSize { throw FreePartError.tooSmall(label) }
+            if v > maxSize { throw FreePartError.tooBig(label) }
+        }
+    }
+
+    /// Une forme pleine, creusée par ses trous, son évidement et les formes creuses qui la touchent.
+    static func buildAdded(_ e: FreeElement, index: Int, label: String, tools: [Tool]) throws -> Mesh {
+        try checkSizes(e, label: label)
+        if !e.holes.isEmpty && !e.shape.acceptsHoles { throw FreePartError.holeNotAllowed(label) }
+        let isPrism = prismShapes.contains(e.shape) && !e.lying
+        if e.wall != nil && !isPrism { throw FreePartError.cannotHollow(label) }
+        let mine = CSG.overlaps
+        guard isPrism else {
+            var body = try build(e, label: label)
+            let cuts = tools.map(\.mesh).filter { mine(body, $0) }
+            if !cuts.isEmpty { body = CSG.subtract(body, all: cuts) }
+            return body
+        }
+
+        let outer = try outline(e)
+        try checkHoles(outer: outer, holes: e.holes, label: label)
+        let h = e.height
+        // Trous de la forme : du fond (ou du bas) jusqu'en haut.
+        var rings: [Ring] = e.holes.map { hole in
+            let bottom: Double = {
+                guard let d = hole.depth, d < h - minSize else { return 0 }
+                return max(0, h - d)
+            }()
+            return Ring(contour: Contour.circle(diameter: drilled(hole), segments: 48).translated(by: Vec2(hole.x, hole.y)),
+                        z0: bottom, z1: h)
+        }
+        // Évidement : la même forme réduite de la paroi, ouverte en haut.
+        if let wall = e.wall {
+            guard wall >= wallMargin, let inner = try? outline(shrunk(e, by: wall)), inner.area > 1 else {
+                throw FreePartError.wallTooThin(label)
+            }
+            guard wall < h - minSize else { throw FreePartError.wallTooThin(label) }
+            rings.append(Ring(contour: inner, z0: wall, z1: h))
+        }
+        // Formes creuses : en tranche si elles sont droites et à l'intérieur, sinon par le moteur de creusement.
+        var leftovers: [Mesh] = []
+        let a = -e.rotation * .pi / 180
+        for t in tools {
+            let z0 = t.z0 - e.z, z1 = t.z1 - e.z
+            guard z1 > 0, z0 < h else { continue }
+            let c = t.element
+            guard prismShapes.contains(c.shape), !c.lying, let shape = try? outline(c) else {
+                leftovers.append(t.mesh)
+                continue
+            }
+            // Contour de l'outil dans le repère de la forme.
+            let ca = c.rotation * .pi / 180
+            let local = Contour(shape.points.map { p -> Vec2 in
+                let w = Vec2(c.x + cos(ca) * p.x - sin(ca) * p.y, c.y + sin(ca) * p.x + cos(ca) * p.y) - Vec2(e.x, e.y)
+                return Vec2(cos(a) * w.x - sin(a) * w.y, sin(a) * w.x + cos(a) * w.y)
+            }).counterClockwise
+            if local.points.allSatisfy({ !outer.contains($0) }) && outer.points.allSatisfy({ !local.contains($0) }) {
+                continue // l'outil passe à côté
+            }
+            if inside(local, outer, margin: wallMargin) {
+                rings.append(Ring(contour: local, z0: max(0, z0), z1: min(h, z1)))
+            } else {
+                leftovers.append(t.mesh)
+            }
+        }
+        let threadRibs = place(threads(holes: e.holes, height: h), e)
+        guard let sliced = slabs(outer: outer, rings: rings, height: h) else {
+            // Creux qui se chevauchent : le moteur de creusement s'en charge.
+            var whole = extrude(outer, from: 0, to: h)
+            if let wall = e.wall {
+                let inner = try outline(shrunk(e, by: wall))
+                whole = CSG.subtract(whole, extrude(inner, from: wall, to: h + 1))
+            }
+            var body = place(whole, e)
+            let holeTools = e.holes.map { hole -> Mesh in
+                let bottom = hole.depth.map { max(0, h - $0) } ?? -1
+                return place(extrude(Contour.circle(diameter: drilled(hole), segments: 48).translated(by: Vec2(hole.x, hole.y)),
+                                     from: bottom, to: h + 1), e)
+            }
+            body = CSG.subtract(body, all: (holeTools + tools.map(\.mesh)).filter { mine(body, $0) })
+            body.append(threadRibs)
+            return body
+        }
+        var body = place(sliced, e)
+        let cuts = leftovers.filter { mine(body, $0) }
+        if !cuts.isEmpty { body = CSG.subtract(body, all: cuts) }
+        body.append(threadRibs)
+        return body
+    }
+
+    /// Un creux vertical dans une forme droite : contour et hauteurs (repère de la forme).
+    struct Ring {
+        var contour: Contour
+        var z0: Double
+        var z1: Double
+    }
+
+    /// Forme droite découpée en tranches ; dans chaque tranche, les creux actifs sont des trous.
+    /// Renvoie nil si deux creux se chevauchent sans que l'un contienne l'autre.
+    static func slabs(outer: Contour, rings: [Ring], height h: Double) -> Mesh? {
+        let levels = Array(Set([0.0, h] + rings.flatMap { [$0.z0, $0.z1] }.filter { $0 > 1e-6 && $0 < h - 1e-6 }))
+            .sorted()
+        var mesh = Mesh()
+        for k in 0..<(levels.count - 1) {
+            let z0 = levels[k], z1 = levels[k + 1]
+            let mid = (z0 + z1) / 2
+            var active = rings.filter { $0.z0 <= mid && $0.z1 >= mid }.map(\.contour)
+            // Un creux contenu dans un autre disparaît dans cette tranche.
+            active = active.enumerated().filter { i, c in
+                !active.enumerated().contains { j, other in j != i && inside(c, other, margin: 0) && (other.area > c.area || j < i) }
+            }.map(\.element)
+            for i in active.indices {
+                for j in active.indices where j > i {
+                    if overlap(active[i], active[j]) { return nil }
+                }
+            }
+            if active.contains(where: { !inside($0, outer, margin: 0) }) { return nil }
+            // Toute la tranche est creusée : rien à construire.
+            let top = k < levels.count - 2 ? z1 + 0.05 : z1
+            mesh.append(active.isEmpty ? extrude(outer, from: z0, to: top) : extrude(outer, holes: active, from: z0, to: top))
+        }
+        return mesh
+    }
+
+    /// `c` est-il entièrement dans `outer`, à au moins `margin` de son bord ?
+    static func inside(_ c: Contour, _ outer: Contour, margin: Double) -> Bool {
+        guard c.points.allSatisfy({ outer.contains($0) }) else { return false }
+        guard !overlapEdges(c, outer) else { return false }
+        guard margin > 0 else { return true }
+        let pts = outer.points
+        for p in c.points {
+            for i in pts.indices where distance(p, pts[i], pts[(i + 1) % pts.count]) < margin { return false }
+        }
+        return true
+    }
+
+    /// Deux contours se touchent-ils (bords qui se croisent ou l'un dans l'autre) ?
+    static func overlap(_ a: Contour, _ b: Contour) -> Bool {
+        if overlapEdges(a, b) { return true }
+        return a.points.contains { b.contains($0) } || b.points.contains { a.contains($0) }
+    }
+
+    static func overlapEdges(_ a: Contour, _ b: Contour) -> Bool {
+        let p = a.points, q = b.points
+        for i in p.indices {
+            let a0 = p[i], a1 = p[(i + 1) % p.count]
+            for j in q.indices where segmentsIntersect(a0, a1, q[j], q[(j + 1) % q.count]) { return true }
+        }
+        return false
+    }
+
+    static func segmentsIntersect(_ p1: Vec2, _ p2: Vec2, _ q1: Vec2, _ q2: Vec2) -> Bool {
+        let d1 = (p2 - p1).cross(q1 - p1), d2 = (p2 - p1).cross(q2 - p1)
+        let d3 = (q2 - q1).cross(p1 - q1), d4 = (q2 - q1).cross(p2 - q1)
+        return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+    }
+
+    static func distance(_ p: Vec2, _ a: Vec2, _ b: Vec2) -> Double {
+        let d = b - a
+        let l2 = d.dot(d)
+        guard l2 > 1e-12 else { return p.distance(to: a) }
+        let t = max(0, min(1, (p - a).dot(d) / l2))
+        return p.distance(to: a + d * t)
+    }
+
+    /// La même forme, plus petite de `wall` tout autour (intérieur d'une forme évidée).
+    static func shrunk(_ e: FreeElement, by wall: Double) -> FreeElement {
+        var s = e
+        s.width = e.width - 2 * wall
+        s.length = e.length - 2 * wall
+        s.cornerRadius = max(0, e.cornerRadius - wall)
+        s.holes = []
+        s.wall = nil
+        return s
     }
 
     // MARK: Filetages ISO
@@ -258,7 +521,22 @@ public struct FreePart: Codable, Sendable, Equatable {
 
     /// Forme droite percée : découpée en tranches aux fonds des trous borgnes.
     static func prism(outer: Contour, holes: [FreeHole], height h: Double, label: String) throws -> Mesh {
-        // Vérification des trous.
+        try checkHoles(outer: outer, holes: holes, label: label)
+        let rings = holes.map { hole -> Ring in
+            let bottom: Double = {
+                guard let d = hole.depth, d < h - minSize else { return 0 }
+                return max(0, h - d)
+            }()
+            return Ring(contour: Contour.circle(diameter: drilled(hole), segments: 48).translated(by: Vec2(hole.x, hole.y)),
+                        z0: bottom, z1: h)
+        }
+        var mesh = slabs(outer: outer, rings: rings, height: h) ?? extrude(outer, from: 0, to: h)
+        mesh.append(threads(holes: holes, height: h))
+        return mesh
+    }
+
+    /// Trous : dans la forme, à 0,8 mm au moins du bord, sans se toucher.
+    static func checkHoles(outer: Contour, holes: [FreeHole], label: String) throws {
         for (i, hole) in holes.enumerated() {
             if hole.diameter < 1 { throw FreePartError.tooSmall(label) }
             if let t = hole.threadPitch, t > 0, t < 0.35 || t > 6 || hole.diameter < 3 { throw FreePartError.badThread(label) }
@@ -273,24 +551,15 @@ public struct FreePart: Codable, Sendable, Equatable {
                 if d < drilled(hole) / 2 + drilled(other) / 2 + wallMargin { throw FreePartError.holesOverlap(label) }
             }
         }
-        // Hauteur du fond de chaque trou (0 = débouchant).
+    }
+
+    /// Taraudages : un filet en hélice collé à la paroi de chaque trou fileté.
+    static func threads(holes: [FreeHole], height h: Double) -> Mesh {
+        var mesh = Mesh()
         let bottoms = holes.map { hole -> Double in
             guard let d = hole.depth, d < h - minSize else { return 0 }
             return max(0, h - d)
         }
-        let levels = Array(Set([0.0, h] + bottoms)).sorted()
-        var mesh = Mesh()
-        for k in 0..<(levels.count - 1) {
-            let z0 = levels[k], z1 = levels[k + 1]
-            let active = holes.indices.filter { bottoms[$0] <= z0 + 1e-9 }
-            let rings = active.map { i -> Contour in
-                Contour.circle(diameter: drilled(holes[i]), segments: 48).translated(by: Vec2(holes[i].x, holes[i].y))
-            }
-            // Les tranches se recouvrent de 0,05 mm pour former un seul volume au tranchage.
-            let top = k < levels.count - 2 ? z1 + 0.05 : z1
-            mesh.append(extrude(outer, holes: rings, from: z0, to: top))
-        }
-        // Taraudages : un filet en hélice collé à la paroi de chaque trou fileté.
         for (i, hole) in holes.enumerated() where hole.isThreaded {
             let p = hole.threadPitch!
             let length = h - bottoms[i]
@@ -577,8 +846,29 @@ extension FreePart {
         ])
     }
 
+    /// Bouchon qui se visse sur un goulot normalisé (F-58) : un cylindre plein, creusé par un cylindre
+    /// fileté à l'intérieur. Il s'imprime dessus contre le plateau.
+    public static func bottleCap(_ neck: BottleNeck = BottleNeck.all[0], clearance: Double = 0.3, wall: Double = 1.6, top: Double = 2) -> FreePart {
+        let inner = neck.threadDiameter + 2 * clearance
+        let height = neck.threadHeight + top + 1
+        return FreePart(name: "Bouchon de bouteille", elements: [
+            FreeElement(shape: .cylinder, width: inner + 2 * wall, height: height),
+            FreeElement(shape: .cylinder, width: inner, height: height - top + 1, pitch: neck.pitch, z: top,
+                        cut: true, threadDepth: (neck.threadDiameter - neck.rootDiameter) / 2),
+        ])
+    }
+
+    /// Boîte évidée, ouverte en haut (F-57).
+    public static func hollowBox(width: Double = 60, length: Double = 40, height: Double = 30, wall: Double = 2) -> FreePart {
+        FreePart(name: "Boîte", elements: [
+            FreeElement(shape: .box, width: width, length: length, height: height, cornerRadius: 3, wall: wall),
+        ])
+    }
+
     /// Points de départ proposés dans Créer : tous modifiables.
     public static let starters: [(String, FreePart)] = [
+        ("Bouchon de bouteille qui se visse", bottleCap()),
+        ("Boîte évidée", hollowBox()),
         ("Bouchon avec pas de vis au milieu", threadedCap()),
         ("Patte de fixation à 2 trous", mountingTab()),
         ("Équerre percée", bracket()),
