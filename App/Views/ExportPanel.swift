@@ -1,5 +1,6 @@
 import DesignSystem
 import GeometryKit
+import StoreKit
 import SwiftData
 import SwiftUI
 
@@ -238,7 +239,10 @@ struct ProjectDetailView: View {
     @State private var showRename = false
     @State private var newName = ""
     @State private var confirmDelete = false
+    @State private var fitNote: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.requestReview) private var requestReview
+    @AppStorage("dernierAvisDemande") private var lastReviewAsked: Double = 0
 
     var body: some View {
         if let project = context.model(for: id) as? Project {
@@ -278,6 +282,21 @@ struct ProjectDetailView: View {
                         .buttonStyle(.plain)
                         if project.canAdjustFit {
                             PrimaryButton("Ça rentre ?", systemImage: "hand.point.up.left") { showFit = true }
+                        } else if let free = project.freePart, free.fitAdjusted(looser: true) != nil {
+                            // Pièce créée (F-56, F-66) : on règle seulement ce qui s'emboîte.
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Ça rentre ?").font(.headline)
+                                HStack(spacing: 8) {
+                                    Button("Forcé") { refit(project, free, looser: true) }
+                                    Button("Pile") { pile(project) }
+                                    Button("Flotte") { refit(project, free, looser: false) }
+                                }
+                                .buttonStyle(.glass)
+                                Text(fitNote ?? "Seul ce qui s'emboîte change, de 0,2 mm. Une nouvelle version est créée.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .padding(14)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
                         }
                         if project.mode != .house {
                             // Création libre (F-55) : rouvrir la pièce pour la retoucher, ou partir d'elle.
@@ -359,7 +378,7 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.015.00"
+    static let trialVersion = "v0.016.00"
 }
 
 /// Réglages : apparence et informations.
@@ -421,6 +440,36 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
             }
+        }
+    }
+}
+
+
+// MARK: - « Ça rentre ? » d'une pièce créée
+
+extension ProjectDetailView {
+    fileprivate func refit(_ project: Project, _ free: FreePart, looser: Bool) {
+        guard let next = free.fitAdjusted(looser: looser) else { return }
+        do {
+            let mesh = try project.rebuiltFreeMesh(next)
+            project.freePart = next
+            project.addVersion(reason: looser ? "C'était forcé : emboîtement desserré de 0,2 mm" : "Ça flottait : emboîtement resserré de 0,2 mm",
+                               settings: nil, feedback: looser ? .tooTight : .tooLoose, mesh: mesh)
+            fitNote = "Version \(project.currentVersion.number) prête : réimprime-la et dis-moi."
+        } catch {
+            fitNote = error.localizedDescription
+        }
+    }
+
+    fileprivate func pile(_ project: Project) {
+        fitNote = "Parfait. Garde-la dans « Morceaux prêts » depuis Retravailler pour la reprendre ailleurs."
+        OnlineService.shared.count(mode: project.mode.rawValue, result: FitFeedback.perfect.rawValue)
+        let now = Date().timeIntervalSince1970
+        guard now - lastReviewAsked > 60 * 24 * 3600 else { return }
+        lastReviewAsked = now
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            requestReview()
         }
     }
 }

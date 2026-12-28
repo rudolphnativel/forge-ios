@@ -33,6 +33,17 @@ struct CreateView: View {
     @State private var start: FreeStart?
     /// Pièce de départ posée sur le plateau et centrée, et formes ajoutées construites (gardées en mémoire).
     @State private var startMesh = Mesh()
+    /// La pièce de départ telle qu'on la voit et l'exporte : creusée par les formes « creuses » (F-62).
+    @State private var shownStart = Mesh()
+    /// La pièce de départ est fermée : on peut la couper, la creuser, l'épaissir.
+    @State private var startClosed = false
+    /// Retouche du scan à annuler.
+    @State private var scanUndo: Mesh?
+    @State private var showCut = false
+    @State private var cutHeight = 10.0
+    @State private var cutKeepBelow = true
+    @State private var showKeep = false
+    @State private var keepName = ""
     @State private var added = Mesh()
     @State private var buildError: String?
     @State private var includeStart = true
@@ -83,13 +94,22 @@ struct CreateView: View {
         } else {
             startMesh = Mesh()
         }
+        startClosed = !startMesh.isEmpty && MeshEdit.isClosed(startMesh)
+        scanUndo = nil
+        rebuild()
     }
 
     private func rebuild() {
-        guard let part else { added = Mesh(); buildError = nil; return }
+        buildError = nil
+        added = Mesh()
+        shownStart = startMesh
+        guard let part, !part.elements.isEmpty else { return }
         do {
-            added = try part.build()
-            buildError = nil
+            // Sur une pièce de départ, des formes qui ne font que creuser sont permises (« perce ici »).
+            if !(part.isOnlyCuts && start != nil) { added = try part.build() }
+            if start != nil, includeStart, part.elements.contains(where: \.isCut) {
+                shownStart = try MeshEdit.carve(startMesh, with: part)
+            }
         } catch {
             added = Mesh()
             buildError = error.localizedDescription
@@ -98,7 +118,7 @@ struct CreateView: View {
 
     /// Ce qui part dans le fichier : la pièce de départ (si on la garde) et les formes ajoutées.
     private var finalMesh: Mesh {
-        var m = includeStart ? startMesh : Mesh()
+        var m = includeStart ? shownStart : Mesh()
         m.append(added)
         return m.placedOnBed()
     }
@@ -106,7 +126,7 @@ struct CreateView: View {
     /// Aperçu : la pièce de départ en gris, les formes ajoutées en orange.
     private var previewColors: [RGB]? {
         guard start != nil || !markers.mesh.isEmpty else { return nil }
-        return Array(repeating: RGB.gray, count: startMesh.triangles.count)
+        return Array(repeating: RGB.gray, count: shownStart.triangles.count)
             + Array(repeating: RGB(0.95, 0.42, 0.11), count: added.triangles.count)
     }
 
@@ -125,7 +145,7 @@ struct CreateView: View {
     }
 
     private var previewMesh: Mesh {
-        var m = startMesh
+        var m = shownStart
         m.append(added)
         return m
     }
@@ -220,7 +240,15 @@ struct CreateView: View {
             importFile(res)
         }
         .sensoryFeedback(.success, trigger: part)
-        .onChange(of: includeStart) { saved = false; autosave() }
+        .onChange(of: includeStart) { rebuild(); saved = false; autosave() }
+        .sheet(isPresented: $showCut) { cutSheet }
+        .alert("Garder ce morceau", isPresented: $showKeep) {
+            TextField("Nom", text: $keepName)
+            Button("Garder") { keep() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Il sera dans « Morceaux prêts », pour le reprendre sur une autre pièce.")
+        }
         .onChange(of: measuring) { measurePoints = [] }
     }
 
@@ -280,8 +308,18 @@ struct CreateView: View {
                     Button("Cotes", systemImage: "slider.horizontal.3") { showEditor = true }
                 }
                 Menu {
-                    ForEach(FreePart.readyPieces, id: \.name) { piece in
-                        Button(piece.name) { addPiece(piece.name, piece.elements) }
+                    let mine = PieceLibrary.all
+                    if !mine.isEmpty {
+                        Section("Mes morceaux") {
+                            ForEach(mine) { piece in
+                                Button(piece.name) { addPiece(piece.name, piece.part.elements) }
+                            }
+                        }
+                    }
+                    Section("Prêts, avec leurs jeux") {
+                        ForEach(FreePart.readyPieces, id: \.name) { piece in
+                            Button(piece.name) { addPiece(piece.name, piece.elements) }
+                        }
                     }
                 } label: {
                     Label("Morceaux prêts", systemImage: "puzzlepiece.extension")
@@ -293,6 +331,38 @@ struct CreateView: View {
                 }
                 if !history.isEmpty {
                     Button("Annuler", systemImage: "arrow.uturn.backward") { undo() }
+                }
+                if part != nil {
+                    Menu {
+                        Button("Garder ce morceau", systemImage: "bookmark") { keepName = part?.name ?? ""; showKeep = true }
+                        Button("Faire une variante", systemImage: "square.on.square") { makeVariant() }
+                    } label: {
+                        Label("Garder", systemImage: "bookmark")
+                    }
+                }
+                if start != nil {
+                    Menu {
+                        if startClosed {
+                            Button("Couper à une hauteur…", systemImage: "scissors") {
+                                cutHeight = ((startMesh.bounds?.max.z ?? 20) / 2).rounded()
+                                showCut = true
+                            }
+                            Button("Percer à l'endroit touché", systemImage: "circle.dotted") {
+                                if anchor == nil { note = "Touche d'abord l'endroit à percer sur la pièce." }
+                                request = "perce ici en "
+                                focused = true
+                            }
+                            Button("Épaissir de 0,5 mm", systemImage: "arrow.up.left.and.arrow.down.right") { applyScanEdit(.thicken(0.5)) }
+                            Button("Bloc de calage à sa forme", systemImage: "tray") { applyScanEdit(.cradle(clearance: 0.3)) }
+                        } else {
+                            Text("Pièce non fermée (relevé de bord) : on ne peut pas la couper ni la percer.")
+                        }
+                    } label: {
+                        Label("Modifier le scan", systemImage: "wand.and.rays")
+                    }
+                    if scanUndo != nil {
+                        Button("Annuler la retouche du scan", systemImage: "arrow.uturn.backward.circle") { undoScan() }
+                    }
                 }
                 if start != nil {
                     Toggle(isOn: $includeStart) { Label("Garder la pièce de départ", systemImage: "cube") }
@@ -357,7 +427,12 @@ struct CreateView: View {
         if let project {
             savedProject = project
             part = project.freePart
-            if part == nil { setStart(FreeStart(name: project.name, mesh: project.mesh, contour: project.contour)) }
+            if part == nil {
+                setStart(FreeStart(name: project.name, mesh: project.mesh, contour: project.contour))
+            } else if let saved = project.startMesh {
+                // La pièce de départ revient avec la pièce créée dessus.
+                setStart(FreeStart(name: project.startName ?? project.name, mesh: saved, contour: project.contour))
+            }
             rebuild()
             saved = true
         } else if let initialStart {
@@ -377,6 +452,16 @@ struct CreateView: View {
         if let term = SafetyRules.blockedTerm(in: text) {
             error = SafetyRules.refusal(for: term)
             return
+        }
+        // Retouche de la pièce scannée elle-même (F-62) : couper, épaissir, percer ici, calage.
+        if start != nil, let edit = ScanEditRules.read(text) {
+            var isDrill = false
+            if case .drill = edit { isDrill = true }
+            if !isDrill || anchor != nil || part == nil {
+                applyScanEdit(edit)
+                request = ""
+                return
+            }
         }
         // Une cote importante manque : on demande au lieu de deviner (F-61).
         if let q = FreeAssistant.question(for: text) {
@@ -437,6 +522,128 @@ struct CreateView: View {
         request = request.trimmingCharacters(in: .whitespacesAndNewlines) + ", " + choice.answer
         question = nil
         Task { await send() }
+    }
+
+    // MARK: Retoucher la pièce scannée (F-62)
+
+    private func applyScanEdit(_ edit: ScanEdit) {
+        guard let current = start else { return }
+        guard startClosed else { error = MeshEditError.notClosed.localizedDescription; return }
+        let h = startMesh.bounds.map { $0.max.z - $0.min.z } ?? 0
+        do {
+            var next: Mesh
+            switch edit {
+            case let .cut(v, fromTop, keepBelow):
+                next = try MeshEdit.cut(startMesh, at: fromTop ? h - v : v, keepBelow: keepBelow)
+            case let .cutMiddle(keepBelow):
+                next = try MeshEdit.cut(startMesh, at: h / 2, keepBelow: keepBelow)
+            case let .thicken(d):
+                next = try MeshEdit.thicken(startMesh, by: d)
+            case let .cradle(c):
+                next = try MeshEdit.cradle(for: startMesh, clearance: c)
+            case let .drill(d, depth):
+                drill(diameter: d, depth: depth)
+                return
+            }
+            if let b = next.bounds { next = next.translated(by: Vec3(0, 0, -b.min.z)) }
+            scanUndo = startMesh
+            withAnimation(Theme.spring) {
+                startMesh = next
+                if case .cradle = edit { start?.name = "Calage de \(current.name)" }
+                rebuild()
+                note = ScanEditRules.describe(edit)
+                error = nil
+                saved = false
+            }
+            autosave()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Perçage à l'endroit touché : une forme « creuse » qui traverse la pièce (ou sur la profondeur dite).
+    private func drill(diameter d: Double, depth: Double?) {
+        guard let anchor else { note = "Touche d'abord l'endroit à percer sur la pièce."; return }
+        let p = anchor.point, n = anchor.normal
+        let size = startMesh.size
+        let depth = depth ?? (max(size.x, size.y, size.z) + 2)
+        var e = FreeElement(shape: .cylinder, width: d, height: depth + 0.5, cut: true)
+        if abs(n.z) >= 0.6 {
+            e.x = p.x; e.y = p.y
+            e.z = n.z > 0 ? p.z - depth : p.z - 0.5
+        } else {
+            let hz = Vec2(n.x, n.y).normalized
+            e.lying = true
+            e.rotation = atan2(hz.y, hz.x) * 180 / .pi
+            e.x = p.x - hz.x * (depth / 2 - 0.25)
+            e.y = p.y - hz.y * (depth / 2 - 0.25)
+            e.z = p.z - d / 2
+        }
+        var next = part ?? FreePart(name: start?.name ?? "Pièce", elements: [])
+        next.elements.append(e)
+        self.anchor = nil
+        apply(next, note: ScanEditRules.describe(.drill(diameter: d, depth: depth)) + " Le trou est dans « Cotes », creux.")
+    }
+
+    private func undoScan() {
+        guard let previous = scanUndo else { return }
+        withAnimation(Theme.spring) {
+            startMesh = previous
+            scanUndo = nil
+            rebuild()
+            note = "Retouche du scan annulée."
+            saved = false
+        }
+        autosave()
+    }
+
+    private var cutSheet: some View {
+        let h = startMesh.bounds.map { $0.max.z - $0.min.z } ?? 20
+        return NavigationStack {
+            Form {
+                Section {
+                    Slider(value: $cutHeight, in: 0.5...max(1, h - 0.5), step: 0.5)
+                    Text("À \(Measure.mm(cutHeight, decimals: 1)) du bas, sur \(Measure.mm(h, decimals: 1)) de haut")
+                        .font(.callout.monospacedDigit())
+                    Picker("Garder", selection: $cutKeepBelow) {
+                        Text("Le bas").tag(true)
+                        Text("Le haut").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text("La coupe est refermée : la pièce reste imprimable.")
+                }
+            }
+            .navigationTitle("Couper la pièce")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Couper") {
+                        showCut = false
+                        applyScanEdit(.cut(height: cutHeight, fromTop: false, keepBelow: cutKeepBelow))
+                    }
+                }
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { showCut = false } }
+            }
+        }
+        .presentationDetents([.height(300)])
+    }
+
+    // MARK: Mes morceaux (F-65)
+
+    private func keep() {
+        guard let part else { return }
+        PieceLibrary.save(keepName, part)
+        note = "Gardé dans « Morceaux prêts » : « \(keepName.isEmpty ? part.name : keepName) »."
+    }
+
+    /// La suite des retouches part dans un nouveau projet ; l'original ne bouge plus.
+    private func makeVariant() {
+        savedProject = nil
+        versioned = false
+        saved = false
+        autosave()
+        note = "Variante créée : l'original reste tel quel dans tes projets."
     }
 
     /// Morceau prêt (F-64) : à l'endroit touché, sinon sur le dessus de la pièce ; seul s'il n'y a rien encore.
@@ -502,7 +709,9 @@ struct CreateView: View {
 
     /// Enregistre tout seul dans Mes projets à chaque changement : rien ne se perd.
     private func autosave() {
-        guard let part, buildError == nil, !finalMesh.isEmpty else { return }
+        // Un scan seulement retouché (coupé, épaissi) s'enregistre aussi.
+        guard let part = part ?? start.map({ FreePart(name: $0.name, elements: []) }),
+              buildError == nil, !finalMesh.isEmpty else { return }
         let summary = [startingPiece.map { "Sur « \($0.name) »" }, part.summary].compactMap { $0 }.joined(separator: " : ")
         if let p = savedProject {
             if project != nil && !versioned {
@@ -511,11 +720,13 @@ struct CreateView: View {
             } else {
                 p.replaceCurrentMesh(finalMesh)
             }
-            p.freePart = part
+            p.freePart = part.elements.isEmpty ? nil : part
+            p.setStart(includeStart && start != nil ? startMesh : nil, name: start?.name)
             p.summary = summary
         } else {
             let p = Project(name: part.name, mode: .create, summary: summary, mesh: finalMesh)
-            p.freePart = part
+            p.freePart = part.elements.isEmpty ? nil : part
+            p.setStart(includeStart && start != nil ? startMesh : nil, name: start?.name)
             context.insert(p)
             savedProject = p
         }
