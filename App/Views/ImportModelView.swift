@@ -380,11 +380,14 @@ struct ImportModelView: View {
             let url = try res.get()
             let access = secured && url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
+            // Scans USD/PLY : y vers le haut → z vers le haut, sinon la pièce sort couchée sur le côté.
+            let yUp = !["stl", "obj"].contains(url.pathExtension.lowercased())
+            let upright: (Mesh) -> Mesh = { yUp ? $0.mapped { Vec3($0.x, -$0.z, $0.y) } : $0 }
             if let painted = ModelImport.loadPainted(url) {
-                original = painted.mesh
+                original = upright(painted.mesh)
                 originalColors = painted.triangleColors
             } else {
-                original = try ModelImport.load(url)
+                original = try upright(ModelImport.load(url))
                 originalColors = nil
             }
             multicolor = false
