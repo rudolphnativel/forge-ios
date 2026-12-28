@@ -42,6 +42,11 @@ struct CreateView: View {
     @State private var note: String?
     /// Question posée quand une cote manque (F-61) : on touche une réponse au lieu de la deviner.
     @State private var question: FreeQuestion?
+    /// Endroit touché sur la pièce (F-59) : le prochain ajout s'y pose.
+    @State private var anchor: (point: Vec3, normal: Vec3)?
+    /// Mesure en deux points sur la pièce (F-60).
+    @State private var measuring = false
+    @State private var measurePoints: [Vec3] = []
     @State private var showExport = false
     @State private var showEditor = false
     @State private var showProjects = false
@@ -98,9 +103,23 @@ struct CreateView: View {
 
     /// Aperçu : la pièce de départ en gris, les formes ajoutées en orange.
     private var previewColors: [RGB]? {
-        guard start != nil else { return nil }
+        guard start != nil || !markers.mesh.isEmpty else { return nil }
         return Array(repeating: RGB.gray, count: startMesh.triangles.count)
             + Array(repeating: RGB(0.95, 0.42, 0.11), count: added.triangles.count)
+    }
+
+    /// Repères à l'écran : point touché en orange, points de mesure en bleu.
+    private var markers: (mesh: Mesh, colors: [RGB]) {
+        let size = max(1.2, (previewMesh.size.length) / 70)
+        var mesh = Mesh(), colors: [RGB] = []
+        func dot(_ p: Vec3, _ c: RGB) {
+            guard let m = try? FreePart(elements: [FreeElement(shape: .dome, width: size * 2, height: size, x: p.x, y: p.y, z: p.z - size / 3)]).build() else { return }
+            mesh.append(m)
+            colors += Array(repeating: c, count: m.triangles.count)
+        }
+        if let anchor { dot(anchor.point, RGB(1, 0.35, 0)) }
+        for p in measurePoints { dot(p, RGB(0.1, 0.45, 0.95)) }
+        return (mesh, colors)
     }
 
     private var previewMesh: Mesh {
@@ -115,7 +134,8 @@ struct CreateView: View {
                 startScreen
             } else {
                 ZStack(alignment: .top) {
-                    MeshPreview(mesh: previewMesh, autoRotate: true, triangleColors: previewColors)
+                    MeshPreview(mesh: previewMesh.appending(markers.mesh), autoRotate: start == nil && part?.elements.count ?? 0 < 2 && !measuring && anchor == nil,
+                                triangleColors: previewColors.map { $0 + markers.colors }) { p, n in touched(p, n) }
                     VStack(spacing: 6) {
                         if let part {
                             Text(part.name)
@@ -199,6 +219,7 @@ struct CreateView: View {
         }
         .sensoryFeedback(.success, trigger: part)
         .onChange(of: includeStart) { saved = false; autosave() }
+        .onChange(of: measuring) { measurePoints = [] }
     }
 
     // MARK: Écran de départ
@@ -255,6 +276,11 @@ struct CreateView: View {
             HStack(spacing: 8) {
                 if part != nil {
                     Button("Cotes", systemImage: "slider.horizontal.3") { showEditor = true }
+                }
+                Toggle(isOn: $measuring) { Label("Mesurer", systemImage: "ruler") }
+                    .toggleStyle(.button)
+                if anchor != nil {
+                    Button("Oublier le point", systemImage: "mappin.slash") { anchor = nil; note = nil }
                 }
                 if !history.isEmpty {
                     Button("Annuler", systemImage: "arrow.uturn.backward") { undo() }
@@ -354,12 +380,21 @@ struct CreateView: View {
         do {
             let assistant = FreeAssistant()
             if let part {
-                let next = try await assistant.modify(part, with: text, start: startingPiece)
+                var next = try await assistant.modify(part, with: text, start: startingPiece)
+                // Les formes ajoutées se posent à l'endroit touché.
+                if let anchor, next.elements.count > part.elements.count {
+                    let added = Array(next.elements[part.elements.count...])
+                    next.elements.replaceSubrange(part.elements.count..., with: FreePart.placed(added, at: anchor.point, normal: anchor.normal))
+                    self.anchor = nil
+                }
                 apply(next, note: FreeAssistant.understanding(of: next))
             } else {
                 var next = try await assistant.create(text, start: startingPiece)
-                // Sur une pièce de départ, la nouvelle pièce se pose sur son dessus.
-                if let s = startingPiece, includeStart {
+                // À l'endroit touché ; sinon, sur une pièce de départ, sur son dessus.
+                if let anchor {
+                    next.elements = FreePart.placed(next.elements, at: anchor.point, normal: anchor.normal)
+                    self.anchor = nil
+                } else if let s = startingPiece, includeStart {
                     for i in next.elements.indices { next.elements[i].z += s.size.z - 0.05 }
                 }
                 apply(next, note: FreeAssistant.understanding(of: next) + " Retouche-la en phrase ou avec « Cotes ».")
@@ -368,6 +403,24 @@ struct CreateView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// Toucher la pièce : choisir l'endroit du prochain ajout, ou mesurer.
+    private func touched(_ p: Vec3, _ n: Vec3) {
+        if measuring {
+            if measurePoints.count >= 2 { measurePoints = [] }
+            measurePoints.append(p)
+            if measurePoints.count == 2 {
+                note = "Distance : \(Measure.mm(measurePoints[0].distance(to: measurePoints[1]), decimals: 1)). Sur un scan, vérifie au pied à coulisse."
+            } else {
+                note = "Touche le second point."
+            }
+            return
+        }
+        withAnimation(Theme.spring) { anchor = (p, n) }
+        let side = abs(n.z) < 0.6 ? " sur le côté" : (n.z < 0 ? " dessous" : " dessus")
+        note = "Point choisi\(side). Dis ce qu'il faut mettre ici, par exemple « un cylindre de 10 mm, 15 de long »."
+        focused = true
     }
 
     /// La réponse touchée complète la phrase, puis on construit.
@@ -510,6 +563,10 @@ struct FreePartEditor: View {
                         if [.box, .profile].contains(e.shape) { MMField(label: "Longueur", value: $e.length) }
                         if e.shape == .cone { MMField(label: "Diamètre du haut", value: $e.length) }
                         MMField(label: e.shape == .threadedRod ? "Longueur" : "Hauteur", value: $e.height)
+                        Toggle("Cotes tenues (s'emboîte sur l'objet)", isOn: Binding(get: { e.isLocked }, set: { e.locked = $0 ? true : nil }))
+                        if e.shape == .profile {
+                            Text("Cotes relevées sur le scan : vérifie-les au pied à coulisse.").font(.footnote).foregroundStyle(.secondary)
+                        }
                         Toggle("Creuse au lieu d'ajouter", isOn: Binding(get: { e.isCut }, set: { e.cut = $0 ? true : nil; if $0 { e.wall = nil } }))
                         if e.isCut && e.shape == .cylinder {
                             Toggle("Filet à l'intérieur (se visse)", isOn: Binding(get: { e.pitch > 0 },

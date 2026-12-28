@@ -156,4 +156,13 @@ final class FreeAssistantTests: XCTestCase {
         let box = FreePart.hollowBox()
         XCTAssertEqual(try FreePartCodec.part(fromJSON: FreePartCodec.json(box), original: nil).elements[0].wall, 2)
     }
+
+    func testLockedFitStaysWhenTheRestChanges() throws {
+        let cap = FreePart.bottleCap()
+        let wider = try XCTUnwrap(FreeRules.modify(cap, with: "plus large de 6 mm"))
+        XCTAssertEqual(wider.elements[0].width, cap.elements[0].width + 6, accuracy: 1e-9)
+        XCTAssertEqual(wider.elements[1].width, cap.elements[1].width, "le filet du goulot ne bouge pas")
+        let free = try XCTUnwrap(FreeRules.modify(cap, with: "déverrouille le creux"))
+        XCTAssertFalse(free.elements[1].isLocked)
+    }
 }

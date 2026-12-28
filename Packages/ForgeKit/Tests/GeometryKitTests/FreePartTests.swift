@@ -177,6 +177,28 @@ final class FreePartTests: XCTestCase {
     }
 }
 
+final class PlacementTests: XCTestCase {
+    func testShapeTouchedOnTopSitsThere() {
+        let e = FreeElement(shape: .cylinder, width: 10, height: 5)
+        let p = FreePart.placed([e], at: Vec3(12, -4, 20), normal: Vec3(0, 0, 1))[0]
+        XCTAssertEqual(p.x, 12); XCTAssertEqual(p.y, -4)
+        XCTAssertEqual(p.z, 19.95, accuracy: 1e-9)
+        XCTAssertFalse(p.lying)
+    }
+
+    func testShapeTouchedOnASideSticksOutOfIt() throws {
+        let e = FreeElement(shape: .cylinder, width: 10, height: 15)
+        let p = FreePart.placed([e], at: Vec3(0, 20, 8), normal: Vec3(0, 1, 0))[0]
+        XCTAssertTrue(p.lying)
+        XCTAssertEqual(p.rotation, 90, accuracy: 1e-9)
+        let b = try XCTUnwrap(try FreePart(elements: [p]).build().bounds)
+        // Elle part du flanc (y = 20) et sort de 15 mm vers +y, centrée à la hauteur touchée.
+        XCTAssertEqual(b.min.y, 19.95, accuracy: 0.05)
+        XCTAssertEqual(b.max.y, 34.95, accuracy: 0.05)
+        XCTAssertEqual((b.min.z + b.max.z) / 2, 8, accuracy: 0.05)
+    }
+}
+
 final class CSGTests: XCTestCase {
     func testSubtractingACylinderFromABlockIsClosed() {
         let block = extrude(Contour([Vec2(-15, -15), Vec2(15, -15), Vec2(15, 15), Vec2(-15, 15)]), from: 0, to: 8)
