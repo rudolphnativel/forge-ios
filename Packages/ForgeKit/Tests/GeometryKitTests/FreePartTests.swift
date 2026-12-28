@@ -101,4 +101,95 @@ final class FreePartTests: XCTestCase {
         XCTAssertEqual(FreePart.threadName(diameter: 8, pitch: 1.25), "M8")
         XCTAssertEqual(FreePart.threadName(diameter: 8, pitch: 1), "Ø 8 pas 1")
     }
+
+    // MARK: Creuser (F-57) et visser (F-58)
+
+    func testHollowBoxIsOpenAtTheTopAndPrintable() throws {
+        let box = FreePart.hollowBox(width: 40, length: 40, height: 20, wall: 2)
+        var square = box
+        square.elements[0].cornerRadius = 0
+        let mesh = try square.build()
+        let expected = 40.0 * 40 * 20 - 36 * 36 * 18
+        XCTAssertEqual(mesh.signedVolume, expected, accuracy: expected * 0.03)
+        XCTAssertTrue(MeshQuality.check(mesh).verdict.isPrintable)
+        XCTAssertEqual(mesh.size.z, 20, accuracy: 0.01)
+    }
+
+    func testCutCylinderMakesAPocket() throws {
+        let part = FreePart(elements: [
+            FreeElement(shape: .box, width: 50, length: 50, height: 10),
+            FreeElement(shape: .cylinder, width: 20, height: 6, z: 4, cut: true),
+        ])
+        let mesh = try part.build()
+        let pocket = Double.pi * 10 * 10 * 6
+        // Les tranches se recouvrent de 0,05 mm (un seul volume au tranchage) : compté deux fois ici.
+        let overlap = 50.0 * 50 * 0.05
+        XCTAssertEqual(mesh.signedVolume, 50 * 50 * 10 - pocket + overlap, accuracy: pocket * 0.05)
+        XCTAssertTrue(MeshQuality.check(mesh).verdict.isPrintable)
+    }
+
+    func testThroughHoleCrossesTheShapeAbove() throws {
+        let plate = FreeElement(shape: .box, width: 60, length: 30, height: 4, holes: [FreeHole(diameter: 5)])
+        let post = FreeElement(shape: .cylinder, width: 16, height: 10, z: 3.95)
+        let alone = try FreePart(elements: [post]).build().signedVolume
+        let mesh = try FreePart(elements: [plate, post]).build()
+        let plateVolume = try FreePart(elements: [plate]).build().signedVolume
+        let column = Double.pi * 2.5 * 2.5 * 10
+        XCTAssertEqual(mesh.signedVolume - plateVolume, alone - column, accuracy: column * 0.1)
+    }
+
+    func testNotchAcrossTheEdgeUsesTheCuttingEngine() throws {
+        let part = FreePart(elements: [
+            FreeElement(shape: .box, width: 40, length: 20, height: 10),
+            FreeElement(shape: .box, width: 10, length: 10, height: 20, x: 20, z: -5, cut: true),
+        ])
+        let mesh = try part.build()
+        let notch = 5.0 * 10 * 10
+        XCTAssertEqual(mesh.signedVolume, 40 * 20 * 10 - notch, accuracy: 5)
+        // Plus aucune matière dans l'encoche (x > 15, |y| < 5).
+        XCTAssertFalse(mesh.vertices.contains { $0.x > 15.01 && abs($0.y) < 4.99 })
+    }
+
+    func testBottleCapIsHollowAndThreaded() throws {
+        let cap = FreePart.bottleCap()
+        let mesh = try cap.build()
+        let outer = cap.elements[0]
+        let full = Double.pi * pow(outer.width / 2, 2) * outer.height
+        XCTAssertLessThan(mesh.signedVolume, full * 0.5, "l'intérieur doit être creusé")
+        XCTAssertEqual(mesh.size.z, outer.height, accuracy: 0.01)
+        XCTAssertTrue(cap.summary.contains("Creux"))
+        let report = MeshQuality.check(mesh)
+        XCTAssertTrue(report.verdict.isPrintable, "\(report.verdict)")
+        // Le filet reste dans le fichier.
+        XCTAssertGreaterThan(report.mesh.triangles.count, try FreePart(elements: [cap.elements[0]]).build().triangles.count + 500)
+    }
+
+    func testOnlyCutsIsRefused() {
+        let part = FreePart(elements: [FreeElement(shape: .cylinder, width: 10, height: 5, cut: true)])
+        XCTAssertThrowsError(try part.build()) { XCTAssertEqual($0 as? FreePartError, .onlyCuts) }
+    }
+
+    func testOldRecipesStillDecode() throws {
+        let old = #"{"name":"Pièce","elements":[{"id":"7C3E5C5A-0000-4000-8000-000000000001","shape":"cylinder","width":30,"length":0,"height":8,"cornerRadius":0,"pitch":0,"x":0,"y":0,"z":0,"rotation":0,"lying":false,"holes":[]}]}"#
+        let part = try JSONDecoder().decode(FreePart.self, from: Data(old.utf8))
+        XCTAssertFalse(part.elements[0].isCut)
+        XCTAssertNil(part.elements[0].wall)
+    }
+}
+
+final class CSGTests: XCTestCase {
+    func testSubtractingACylinderFromABlockIsClosed() {
+        let block = extrude(Contour([Vec2(-15, -15), Vec2(15, -15), Vec2(15, 15), Vec2(-15, 15)]), from: 0, to: 8)
+        let drill = extrude(.circle(diameter: 8, segments: 48), from: -1, to: 9)
+        let m = CSG.subtract(block, drill)
+        let hole = extrude(.circle(diameter: 8, segments: 48), from: 0, to: 8).signedVolume
+        XCTAssertEqual(m.signedVolume, 30 * 30 * 8 - hole, accuracy: 0.5)
+        XCTAssertTrue(m.isWatertight)
+    }
+
+    func testSubtractingSomethingFarAwayChangesNothing() {
+        let a = extrude(.circle(diameter: 10, segments: 32), from: 0, to: 5)
+        let b = extrude(.circle(diameter: 10, segments: 32), from: 0, to: 5).translated(by: Vec3(100, 0, 0))
+        XCTAssertEqual(CSG.subtract(a, b), a)
+    }
 }

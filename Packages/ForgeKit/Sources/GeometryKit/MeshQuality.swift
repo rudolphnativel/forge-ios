@@ -37,6 +37,8 @@ public enum MeshQuality {
     public static let debrisShare = 0.02
     /// Un trou dont le bord compte au plus ce nombre de sommets est bouché automatiquement.
     public static let maxPatchedLoop = 64
+    /// Volume (mm³) à partir duquel un petit morceau fermé est gardé comme pièce voulue.
+    public static let minKeptVolume = 1.0
 
     public static func check(_ input: Mesh) -> QualityReport {
         guard !input.isEmpty else {
@@ -56,14 +58,19 @@ public enum MeshQuality {
         }
         if mesh.triangles.count < flatBefore { notes.append("\(flatBefore - mesh.triangles.count) triangle(s) plat(s) retiré(s).") }
 
-        // Morceaux isolés : on garde les vrais corps, on retire les débris.
+        // Morceaux isolés : on garde les vrais corps, on retire les débris (F-56).
+        // Un morceau fermé qui a du volume est voulu (forme ajoutée, fixation, vis) : il reste, même petit.
         let parts = components(of: mesh)
         if parts.count > 1 {
             let biggest = parts.map(\.count).max() ?? 0
-            let keep = parts.filter { Double($0.count) >= Double(biggest) * debrisShare && $0.count >= 4 }
+            let all = mesh.triangles
+            let keep = parts.filter { part in
+                if Double(part.count) >= Double(biggest) * debrisShare && part.count >= 4 { return true }
+                let piece = Mesh(vertices: mesh.vertices, triangles: part.map { all[$0] }).compacted()
+                return piece.isWatertight && abs(piece.signedVolume) >= minKeptVolume
+            }
             let removed = parts.count - keep.count
             if removed > 0 {
-                let all = mesh.triangles
                 mesh = Mesh(vertices: mesh.vertices, triangles: keep.flatMap { $0.map { all[$0] } }).compacted()
                 notes.append("\(removed) petit(s) morceau(x) flottant(s) retiré(s).")
             }

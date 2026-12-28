@@ -29,6 +29,24 @@ final class MeshQualityTests: XCTestCase {
         XCTAssertLessThan(report.mesh.size.x, 25)
     }
 
+    /// F-56 : une petite forme fermée posée à côté d'une grosse pièce n'est pas un débris.
+    func testSmallClosedAdditionIsKept() throws {
+        let holes = [(-15.0, -15.0), (15, -15), (-15, 15), (15, 15)].map { FreeHole(diameter: 5, x: $0.0, y: $0.1) }
+        let big = try FreePart(elements: [FreeElement(shape: .cylinder, width: 60, height: 40, holes: holes)]).build()
+        // Petit cube de 3 mm fait à la main : 12 triangles, fermé.
+        let v = [Vec3(0, 0, 0), Vec3(3, 0, 0), Vec3(3, 3, 0), Vec3(0, 3, 0), Vec3(0, 0, 3), Vec3(3, 0, 3), Vec3(3, 3, 3), Vec3(0, 3, 3)]
+            .map { $0 + Vec3(60, 0, 0) }
+        let f: [(Int, Int, Int)] = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4),
+                                     (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)]
+        var small = Mesh(vertices: v, triangles: f.map { Triangle($0.0, $0.1, $0.2) })
+        XCTAssertTrue(small.isWatertight)
+        XCTAssertLessThan(Double(small.triangles.count), Double(big.triangles.count) * MeshQuality.debrisShare)
+        small.append(big)
+        let report = MeshQuality.check(small)
+        XCTAssertTrue(report.verdict.isPrintable, "\(report.verdict)")
+        XCTAssertGreaterThan(report.mesh.bounds?.max.x ?? 0, 60, "la petite forme doit rester dans le fichier")
+    }
+
     func testSmallHoleIsPatched() {
         var m = cube(10)
         // On retire un triangle : la surface s'ouvre, le contrôle doit la refermer.
