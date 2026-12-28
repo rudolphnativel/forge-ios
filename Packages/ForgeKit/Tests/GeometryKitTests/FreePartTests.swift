@@ -242,7 +242,8 @@ final class FinishTests: XCTestCase {
         let mesh = try FreePart(elements: [FreeElement(shape: .box, width: 50, length: 20, height: 5)] + strokes).build()
         let b = try XCTUnwrap(mesh.bounds)
         XCTAssertEqual(b.max.z, 5.75, accuracy: 0.01)
-        XCTAssertLessThan(b.max.x, 25)
+        let text = try XCTUnwrap(try FreePart(elements: strokes).build().bounds)
+        XCTAssertLessThan(text.max.x, 20, "le texte tient sur la plaque")
         XCTAssertTrue(FreePart.strokeText("é", size: 6, depth: 1, z: 0).count == FreePart.strokeText("E", size: 6, depth: 1, z: 0).count)
     }
 
