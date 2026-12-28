@@ -235,6 +235,10 @@ struct ProjectDetailView: View {
     @Environment(\.modelContext) private var context
     @State private var showExport = false
     @State private var showFit = false
+    @State private var showRename = false
+    @State private var newName = ""
+    @State private var confirmDelete = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if let project = context.model(for: id) as? Project {
@@ -310,8 +314,34 @@ struct ProjectDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Plus", systemImage: "ellipsis.circle") {
+                        Button("Renommer", systemImage: "pencil") { newName = project.name; showRename = true }
+                        Button("Supprimer", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Exporter", systemImage: "square.and.arrow.up") { showExport = true }
                 }
+            }
+            .alert("Renommer le projet", isPresented: $showRename) {
+                TextField("Nom", text: $newName)
+                Button("Annuler", role: .cancel) {}
+                Button("Renommer") {
+                    let n = newName.trimmingCharacters(in: .whitespaces)
+                    if !n.isEmpty { project.name = n }
+                }
+            }
+            .confirmationDialog("Supprimer « \(project.name) » ?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Supprimer le projet", role: .destructive) {
+                    dismiss()
+                    // Effacé une fois l'écran refermé, pour ne pas afficher un projet qui n'existe plus.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        context.delete(project)
+                    }
+                }
+            } message: {
+                Text("La pièce et ses versions seront effacées de l'iPhone.")
             }
             .sheet(isPresented: $showExport) {
                 ExportPanel(mesh: mesh, name: project.fileName,
@@ -329,7 +359,7 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.012.00"
+    static let trialVersion = "v0.013.00"
 }
 
 /// Réglages : apparence et informations.

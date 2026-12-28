@@ -79,7 +79,7 @@ struct HomeView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                PrimaryButton("Fabriquer", systemImage: "plus") {
+                PrimaryButton("Créer une pièce", systemImage: "plus") {
                     path.append(Route.modePicker)
                 }
                 .padding(.horizontal, 20)
@@ -94,9 +94,9 @@ struct HomeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Scanne. Ajuste. Imprime.")
+            Text("Crée ce que tu veux.")
                 .font(.largeTitle.bold())
-            Text("Le bouchon, le cache ou la pièce qui manque, aux bonnes cotes.")
+            Text("Scanne une pièce, dis ce qu'il faut, imprime-la aux bonnes cotes.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -139,7 +139,7 @@ struct HomeView: View {
                     .font(.system(size: 40))
                     .foregroundStyle(Theme.accent)
                 Text("Pas encore de projet").font(.headline)
-                Text("Commence par un trou à boucher : scanne-le, ou mesure-le au pied à coulisse.")
+                Text("Touche « Créer une pièce » : décris-la en une phrase, ou pars d'une pièce que tu scannes.")
                     .foregroundStyle(.secondary)
                 Button("Essayer avec un projet exemple", systemImage: "sparkles") { addSample() }
                     .buttonStyle(.glass)

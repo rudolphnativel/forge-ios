@@ -164,6 +164,11 @@ final class Project {
         contourData = try? JSONEncoder().encode(c)
     }
 
+    /// Enregistrement automatique (F-67) : la pièce de la version en cours est remplacée, sans nouvelle version.
+    func replaceCurrentMesh(_ mesh: Mesh) {
+        meshData = MeshExporter.binarySTL(mesh, header: name)
+    }
+
     /// Ajoute une version : la pièce et ses réglages changent, l'historique reste.
     func addVersion(reason: String, settings: PlugSettings?, feedback: FitFeedback?, mesh: Mesh) {
         var list = versions

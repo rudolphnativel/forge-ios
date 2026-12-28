@@ -48,6 +48,9 @@ struct CreateView: View {
     @State private var showImporter = false
     @State private var showOnline = false
     @State private var saved = false
+    /// Projet enregistré automatiquement (F-67) ; une retouche d'un projet rouvert crée une seule version.
+    @State private var savedProject: Project?
+    @State private var versioned = false
     @State private var didLoad = false
     @FocusState private var focused: Bool
 
@@ -195,6 +198,7 @@ struct CreateView: View {
             importFile(res)
         }
         .sensoryFeedback(.success, trigger: part)
+        .onChange(of: includeStart) { saved = false; autosave() }
     }
 
     // MARK: Écran de départ
@@ -298,9 +302,11 @@ struct CreateView: View {
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         if !finalMesh.isEmpty, buildError == nil {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(saved ? "Enregistré" : "Enregistrer", systemImage: saved ? "checkmark" : "tray.and.arrow.down") { save() }
-                    .disabled(saved)
+            if saved {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
+                        .accessibilityLabel("Enregistré dans Mes projets")
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Exporter", systemImage: "square.and.arrow.up") { showExport = true }
@@ -314,6 +320,7 @@ struct CreateView: View {
         guard !didLoad else { return }
         didLoad = true
         if let project {
+            savedProject = project
             part = project.freePart
             if part == nil { setStart(FreeStart(name: project.name, mesh: project.mesh, contour: project.contour)) }
             rebuild()
@@ -379,11 +386,13 @@ struct CreateView: View {
             error = nil
             saved = false
         }
+        autosave()
     }
 
     private func undo() {
         guard let last = history.popLast() else { return }
         withAnimation(Theme.spring) { part = last; rebuild(); note = "Retour à la version d'avant."; saved = false }
+        autosave()
     }
 
     private func useStart(_ s: FreeStart) {
@@ -411,16 +420,24 @@ struct CreateView: View {
         }
     }
 
-    private func save() {
-        let summary = [startingPiece.map { "Sur « \($0.name) »" }, part?.summary].compactMap { $0 }.joined(separator: " : ")
-        if let project {
-            project.freePart = part
-            project.addVersion(reason: "Retouche : \(part?.name ?? "pièce")", settings: nil, feedback: nil, mesh: finalMesh)
-            project.summary = summary
+    /// Enregistre tout seul dans Mes projets à chaque changement : rien ne se perd.
+    private func autosave() {
+        guard let part, buildError == nil, !finalMesh.isEmpty else { return }
+        let summary = [startingPiece.map { "Sur « \($0.name) »" }, part.summary].compactMap { $0 }.joined(separator: " : ")
+        if let p = savedProject {
+            if project != nil && !versioned {
+                p.addVersion(reason: "Retouche : \(part.name)", settings: nil, feedback: nil, mesh: finalMesh)
+                versioned = true
+            } else {
+                p.replaceCurrentMesh(finalMesh)
+            }
+            p.freePart = part
+            p.summary = summary
         } else {
-            let p = Project(name: part?.name ?? start?.name ?? "Pièce", mode: .create, summary: summary, mesh: finalMesh)
+            let p = Project(name: part.name, mode: .create, summary: summary, mesh: finalMesh)
             p.freePart = part
             context.insert(p)
+            savedProject = p
         }
         saved = true
     }
