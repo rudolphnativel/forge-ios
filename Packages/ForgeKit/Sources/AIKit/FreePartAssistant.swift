@@ -88,7 +88,7 @@ public struct FreeAssistant: Sendable {
     "creux" (vrai si la forme retire de la matière : poche, fente, logement d'écrou ou d'aimant, intérieur d'un bouchon), \
     "paroi" (épaisseur gardée si la forme est évidée et ouverte en haut, 0 sinon), \
     "pas" d'un cylindre creux = filet intérieur (bouchon qui se visse sur un goulot), "profondeur_filet", \
-    "tenue" (vrai si ses cotes s'emboîtent sur l'objet : ne les change jamais, garde-la telle quelle). \
+    "arrondi_aretes" (rayon des arêtes du haut, en mm), "tenue" (vrai si ses cotes s'emboîtent sur l'objet : ne les change jamais, garde-la telle quelle). \
     Règles : une forme posée sur une autre commence à la hauteur du dessus de l'autre (z). Un trou débouchant traverse toute la pièce ; \
     un trou borgne ne perce que la forme où il est écrit. Garde 1 mm de matière autour de chaque trou. \
     Une forme creuse doit toucher une forme pleine ; il faut au moins une forme pleine. \
@@ -178,6 +178,7 @@ public enum FreePartCodec {
             if let wall = e.wall { o["paroi"] = r(wall) }
             if let d = e.threadDepth { o["profondeur_filet"] = r(d) }
             if e.isLocked { o["tenue"] = true }
+            if let f = e.fillet, f > 0 { o["arrondi_aretes"] = r(f) }
             if !e.holes.isEmpty {
                 o["trous"] = e.holes.map { h -> [String: Any] in
                     ["diametre": r(h.diameter), "x": r(h.x), "y": r(h.y), "profondeur": r(h.depth ?? 0), "pas": r(h.threadPitch ?? 0)]
@@ -219,6 +220,7 @@ public enum FreePartCodec {
             e.lying = f["couchee"] as? Bool ?? false
             if f["creux"] as? Bool == true { e.cut = true }
             if f["tenue"] as? Bool == true { e.locked = true }
+            if let v = n("arrondi_aretes"), v > 0 { e.fillet = v }
             if let wall = n("paroi"), wall > 0 { e.wall = OnlineAssistant.clamp(wall, 0.8, 50) }
             if e.isCut, shape == .cylinder, let p = n("pas"), p > 0 {
                 e.pitch = OnlineAssistant.clamp(p, 0.35, 6)
@@ -479,6 +481,20 @@ enum FreeRules {
         let cutWords = ["poche", "fente", "logement", "aimant", "encoche"].contains { t.contains($0) }
         let hollowWords = ["évide", "evide", "évidé", "évider", "vide l'intérieur", "creuse l'intérieur", "creuse-la", "creuse-le"].contains { t.contains($0) }
 
+        // Texte en relief ou gravé (F-63) : la phrase ne sert qu'à ça.
+        if let words = writtenText(in: instruction) {
+            let e = p.elements[i]
+            let engraved = ["grav", "en creux", "creus"].contains { t.contains($0) }
+            let top = e.z + (e.lying ? e.width : e.height)
+            let room = e.shape == .box || e.shape == .profile ? max(e.width, e.length) : e.width * 0.75
+            let letters = Double(max(1, words.count))
+            let size = RuleBasedParser.value(after: ["lettres de", "hauteur de lettres de", "taille de"], in: t)
+                ?? max(4, min(12, room * 0.8 / (letters * 0.95), (e.shape == .box ? min(e.width, e.length) : e.width) * 0.5))
+            let depth = max(0.6, RuleBasedParser.value(after: ["profondeur de", "relief de"], in: t) ?? 0.8)
+            p.elements += FreePart.strokeText(words, size: size, depth: depth, x: e.x, y: e.y, z: top, engraved: engraved)
+            return p
+        }
+
         // Trous retirés.
         if ["sans trou", "enlève les trous", "enleve les trous", "supprime les trous", "retire les trous", "bouche les trous"].contains(where: { t.contains($0) }) {
             p.elements[i].holes = []
@@ -504,7 +520,14 @@ enum FreeRules {
         if let v = RuleBasedParser.value(after: ["longueur de", "longueur", "long de"], in: t) {
             if p.elements[i].shape == .threadedRod { setHeight(&p, i, v) } else { p.elements[i].length = v }
         }
-        if let v = RuleBasedParser.value(after: ["arrondi de", "arrondis de", "rayon de", "angles de"], in: t) { p.elements[i].cornerRadius = v }
+        // Arêtes arrondies (F-63) ; « angles arrondis de 3 » reste le rayon des coins d'une boîte.
+        if t.contains("arête") || t.contains("arete") || t.contains("adouci") || t.contains("bords arrondis") || t.contains("arrondis les bords") {
+            if t.contains("vive") || t.contains("sans arrondi") {
+                p.elements[i].fillet = nil
+            } else {
+                p.elements[i].fillet = RuleBasedParser.value(after: ["arêtes de", "aretes de", "arrondi de", "arrondis de", "rayon de", "arrondies de"], in: t) ?? 2
+            }
+        } else if let v = RuleBasedParser.value(after: ["arrondi de", "arrondis de", "rayon de", "angles de"], in: t) { p.elements[i].cornerRadius = v }
         if let v = RuleBasedParser.value(after: ["tourne de", "tourner de", "pivote de", "rotation de"], in: t) { p.elements[i].rotation += v }
         if t.contains("couch") { p.elements[i].lying = true }
         if t.contains("debout") { p.elements[i].lying = false }
@@ -516,7 +539,10 @@ enum FreeRules {
         if !cutWords, let d = holeDiameter, adds, p.elements[i].shape.acceptsHoles {
             let count = holeCount(in: t)
             let hole = FreeHole(diameter: d, threadPitch: threaded ? isoPitch(d) : nil)
-            if count == 1 && (t.contains("milieu") || t.contains("centre") || p.elements[i].holes.isEmpty || threaded) {
+            if t.contains("cercle"), let circle = RuleBasedParser.value(after: ["en cercle de", "cercle de", "sur un cercle de", "entraxe de"], in: t) {
+                // « 6 trous en cercle de 40 » (F-63).
+                p.elements[i].holes.append(contentsOf: FreePart.holesOnCircle(hole, count: count, diameter: circle))
+            } else if count == 1 && (t.contains("milieu") || t.contains("centre") || p.elements[i].holes.isEmpty || threaded) {
                 // Au milieu : remplace un trou déjà au centre.
                 p.elements[i].holes.removeAll { abs($0.x) < 0.01 && abs($0.y) < 0.01 }
                 p.elements[i].holes.append(hole)
@@ -552,6 +578,36 @@ enum FreeRules {
         // Poche, fente, logement d'écrou ou d'aimant : une forme qui creuse depuis le dessus (F-57).
         if !hollowWords, !t.contains("trou"), let cut = cutElement(in: t, on: p.elements[i]) {
             p.elements.append(cut)
+        }
+
+        // Répéter et symétrie (F-63) : toute forme, pas seulement les trous.
+        if !t.contains("trou") {
+            let e = p.elements[i]
+            let n = repeatCount(in: t)
+            if let n, t.contains("cercle") {
+                let d = RuleBasedParser.value(after: ["en cercle de", "cercle de", "sur un cercle de"], in: t) ?? max(e.width * 3, 30)
+                let ring = FreePart.circle(of: e, count: n, diameter: d, cx: e.x, cy: e.y)
+                p.elements[i] = ring[0]
+                p.elements += ring.dropFirst()
+            } else if let n, t.contains("rangée") || t.contains("rangee") || t.contains("fois") || t.contains("tous les") || t.contains("en ligne") {
+                let along = e.shape == .box ? e.width : e.width
+                let spacing = RuleBasedParser.value(after: ["tous les", "espacés de", "espacées de", "écart de", "pas de"], in: t) ?? along + 5
+                p.elements += FreePart.row(of: e, count: n, spacing: spacing, alongY: t.contains("profondeur") || t.contains("en y"))
+            }
+            if t.contains("autre côté") || t.contains("autre cote") || t.contains("symétri") || t.contains("symetri") || t.contains("miroir") {
+                var twin = FreePart.mirrored(e)
+                // Au centre, le jumeau se mettrait sur l'original : on le décale d'une largeur.
+                if abs(e.x) < 0.01 { twin.x = e.width + 5 }
+                p.elements.append(twin)
+            }
+        }
+        // Morceaux prêts (F-64) : charnière, clip, ergot, nervure, passe-câble, crochet, posés sur le dessus.
+        if t.contains("ajoute") || t.contains("rajoute") || t.contains("pose") || t.contains("mets") || t.contains("avec"),
+           let piece = FreePart.readyPiece(in: t) {
+            let e = p.elements[i]
+            let top = e.z + (e.lying ? e.width : e.height)
+            p.elements += piece.elements.map { var c = $0; c.x += e.x; c.y += e.y; c.z += top - 0.05; return c }
+            return p
         }
 
         // Nouvelle forme posée sur le dessus.
@@ -642,8 +698,46 @@ enum FreeRules {
         return nil
     }
 
+    /// Combien de copies : « 4 fois », « rangée de 5 », « 6 en cercle ».
+    static func repeatCount(in t: String) -> Int? {
+        let words = ["deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "huit": 8, "dix": 10]
+        if let re = try? NSRegularExpression(pattern: #"(\d+)\s*(?:fois|exemplaires|copies|en cercle|en ligne|en rangée)|rangée de (\d+)|(\d+)\s*(?:pareils|pareilles)"#),
+           let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)) {
+            for g in 1...3 {
+                if let r = Range(m.range(at: g), in: t), let n = Int(t[r]) { return min(max(n, 2), 24) }
+            }
+        }
+        for (w, n) in words where t.contains(w + " fois") || t.contains("rangée de " + w) || t.contains(w + " en cercle") { return n }
+        return nil
+    }
+
+    /// Le texte à écrire sur la pièce (« écris EAU dessus », « grave « 12 V » »), ou nil.
+    static func writtenText(in instruction: String) -> String? {
+        let raw = instruction.replacingOccurrences(of: "’", with: "'")
+        // Entre guillemets d'abord.
+        if let re = try? NSRegularExpression(pattern: #"[«"“]\s*([^»"”]{1,24}?)\s*[»"”]"#),
+           let m = re.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+           let r = Range(m.range(at: 1), in: raw) {
+            let low = raw.lowercased()
+            if ["écri", "ecri", "grav", "marque", "inscri", "texte"].contains(where: { low.contains($0) }) { return String(raw[r]) }
+        }
+        // Sinon le mot qui suit le verbe : « écris EAU dessus », « grave 12V ».
+        if let re = try? NSRegularExpression(pattern: #"(?:[ÉéEe]cris|[ÉéEe]crire|[Gg]rave|[Gg]raver|[Ii]nscris|[Mm]arque)\s+(?:le mot\s+|le texte\s+)?([^\s,.;]{1,16}(?:\s+[A-Z0-9][^\s,.;]{0,15})?)"#),
+           let m = re.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
+           let r = Range(m.range(at: 1), in: raw) {
+            let word = String(raw[r])
+            let skip = ["dessus", "dessous", "sur", "le", "la", "un", "une", "les", "en", "dedans"]
+            return skip.contains(word.lowercased()) ? nil : word
+        }
+        return nil
+    }
+
     static func holeCount(in t: String) -> Int {
-        let words = ["deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "2 trous": 2, "3 trous": 3, "4 trous": 4, "5 trous": 5, "6 trous": 6]
+        if let re = try? NSRegularExpression(pattern: #"(\d+)\s*trous"#),
+           let m = re.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)),
+           let r = Range(m.range(at: 1), in: t), let n = Int(t[r]) { return min(max(n, 1), 36) }
+        let words: [(String, Int)] = [("deux", 2), ("trois", 3), ("quatre", 4), ("cinq", 5), ("six", 6), ("huit", 8), ("dix", 10)]
+        for (w, n) in words where t.contains(w + " trous") { return n }
         for (w, n) in words where t.contains(w) { return n }
         return 1
     }

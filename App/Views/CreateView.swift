@@ -65,6 +65,8 @@ struct CreateView: View {
         "Bouchon pour bouteille d'eau, qui se visse",
         "Boîte 60 × 40 × 30 évidée, paroi 2 mm",
         "Vis M6 longueur 30",
+        "Plaque 80 × 50 × 4, arêtes arrondies, écris FORGE dessus",
+        "Disque de 50, 5 mm d'épaisseur, 6 trous de 4 en cercle de 36",
     ]
 
     // MARK: Pièce construite
@@ -277,6 +279,13 @@ struct CreateView: View {
                 if part != nil {
                     Button("Cotes", systemImage: "slider.horizontal.3") { showEditor = true }
                 }
+                Menu {
+                    ForEach(FreePart.readyPieces, id: \.name) { piece in
+                        Button(piece.name) { addPiece(piece.name, piece.elements) }
+                    }
+                } label: {
+                    Label("Morceaux prêts", systemImage: "puzzlepiece.extension")
+                }
                 Toggle(isOn: $measuring) { Label("Mesurer", systemImage: "ruler") }
                     .toggleStyle(.button)
                 if anchor != nil {
@@ -430,6 +439,24 @@ struct CreateView: View {
         Task { await send() }
     }
 
+    /// Morceau prêt (F-64) : à l'endroit touché, sinon sur le dessus de la pièce ; seul s'il n'y a rien encore.
+    private func addPiece(_ name: String, _ elements: [FreeElement]) {
+        let fresh = elements.map { var e = $0; e.id = UUID(); return e }
+        guard let part else {
+            apply(FreePart(name: name, elements: fresh), note: "\(name) prêt, avec ses jeux. Dis ce qu'il faut changer.")
+            return
+        }
+        var next = part
+        if let anchor {
+            next.elements += FreePart.placed(fresh, at: anchor.point, normal: anchor.normal)
+            self.anchor = nil
+        } else {
+            let top = part.elements.map { $0.z + ($0.lying ? $0.width : $0.height) }.max() ?? 0
+            next.elements += fresh.map { var e = $0; e.z += top - 0.05; return e }
+        }
+        apply(next, note: "\(name) ajouté. Touche la pièce avant pour choisir l'endroit.")
+    }
+
     private func apply(_ next: FreePart, note: String) {
         if let part, part != next { history.append(part) }
         withAnimation(Theme.spring) {
@@ -580,6 +607,12 @@ struct FreePartEditor: View {
                             }
                         }
                         if e.shape == .box { MMField(label: "Rayon des angles", value: $e.cornerRadius) }
+                        if !e.isCut && [.cylinder, .box, .hexagon, .profile].contains(e.shape) && !e.lying {
+                            Toggle("Arêtes du haut arrondies", isOn: Binding(get: { (e.fillet ?? 0) > 0 }, set: { e.fillet = $0 ? 2 : nil }))
+                            if (e.fillet ?? 0) > 0 {
+                                MMField(label: "Rayon de l'arrondi", value: Binding(get: { e.fillet ?? 2 }, set: { e.fillet = $0 }))
+                            }
+                        }
                         if e.shape == .threadedRod { MMField(label: "Pas du filet", value: $e.pitch) }
                         DisclosureGroup("Position") {
                             MMField(label: "x", value: $e.x)

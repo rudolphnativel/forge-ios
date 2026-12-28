@@ -86,6 +86,8 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
     public var threadDepth: Double?
     /// Cote tenue (F-66) : la forme s'emboîte sur l'objet, ses cotes ne changent pas quand on retouche le reste.
     public var locked: Bool?
+    /// Arêtes du haut arrondies (F-63), rayon en mm ; les angles d'une boîte aussi.
+    public var fillet: Double?
 
     public var isCut: Bool { cut ?? false }
     public var isLocked: Bool { locked ?? false }
@@ -93,7 +95,7 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
     public init(id: UUID = UUID(), shape: FreeShape, width: Double, length: Double = 0, height: Double,
                 cornerRadius: Double = 0, pitch: Double = 0, x: Double = 0, y: Double = 0, z: Double = 0,
                 rotation: Double = 0, lying: Bool = false, holes: [FreeHole] = [], profile: Contour? = nil,
-                cut: Bool? = nil, wall: Double? = nil, threadDepth: Double? = nil, locked: Bool? = nil) {
+                cut: Bool? = nil, wall: Double? = nil, threadDepth: Double? = nil, locked: Bool? = nil, fillet: Double? = nil) {
         self.id = id
         self.shape = shape
         self.width = width
@@ -112,6 +114,7 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
         self.wall = wall
         self.threadDepth = threadDepth
         self.locked = locked
+        self.fillet = fillet
     }
 
     /// Description courte en français : « Cylindre Ø 30 × 6 mm, trou taraudé M8 ».
@@ -133,6 +136,7 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
         }
         if let wall { s += ", évidé (paroi \(f(wall)) mm)" }
         if lying { s += ", couché" }
+        if let fillet, fillet > 0 { s += ", arêtes arrondies \(f(fillet)) mm" }
         if isLocked { s += ", cotes tenues" }
         if !holes.isEmpty {
             let parts = holes.map { h -> String in
@@ -285,9 +289,21 @@ public struct FreePart: Codable, Sendable, Equatable {
             return body
         }
 
-        let outer = try outline(e)
+        var outer = try outline(e)
         try checkHoles(outer: outer, holes: e.holes, label: label)
         let h = e.height
+        // Arêtes arrondies (F-63) : rayon borné par la forme et par la paroi.
+        let round: Double = {
+            guard let f = e.fillet, f > 0.1 else { return 0 }
+            var r = min(f, h * 0.45, min(e.width, e.shape == .box || e.shape == .profile ? e.length : e.width) * 0.3)
+            if let wall = e.wall { r = min(r, wall * 0.8) }
+            return r >= 0.2 ? r : 0
+        }()
+        if round > 0, e.shape == .box {
+            var er = e
+            er.cornerRadius = max(e.cornerRadius, min(round, min(e.width, e.length) / 2 - 0.05))
+            outer = try outline(er)
+        }
         // Trous de la forme : du fond (ou du bas) jusqu'en haut.
         var rings: [Ring] = e.holes.map { hole in
             let bottom: Double = {
@@ -332,9 +348,9 @@ public struct FreePart: Codable, Sendable, Equatable {
             }
         }
         let threadRibs = place(threads(holes: e.holes, height: h), e)
-        guard let sliced = slabs(outer: outer, rings: rings, height: h) else {
-            // Creux qui se chevauchent : le moteur de creusement s'en charge.
-            var whole = extrude(outer, from: 0, to: h)
+        guard round <= 0, let sliced = slabs(outer: outer, rings: rings, height: h) else {
+            // Arêtes arrondies, ou creux qui se chevauchent : le moteur de creusement s'en charge.
+            var whole = round > 0 ? roundedTop(outer, height: h, radius: round) : extrude(outer, from: 0, to: h)
             if let wall = e.wall {
                 let inner = try outline(shrunk(e, by: wall))
                 whole = CSG.subtract(whole, extrude(inner, from: wall, to: h + 1))
@@ -354,6 +370,18 @@ public struct FreePart: Codable, Sendable, Equatable {
         if !cuts.isEmpty { body = CSG.subtract(body, all: cuts) }
         body.append(threadRibs)
         return body
+    }
+
+    /// Forme droite dont les arêtes du haut sont arrondies d'un quart de cercle (F-63).
+    /// Le bas reste à angle vif : il colle au plateau de l'imprimante.
+    public static func roundedTop(_ c: Contour, height h: Double, radius r: Double, steps: Int = 6) -> Mesh {
+        guard r > 0, h > r else { return extrude(c, from: 0, to: h) }
+        var layers = [Layer(c, z: 0), Layer(c, z: h - r)]
+        for k in 1...steps {
+            let t = Double(k) / Double(steps) * .pi / 2
+            layers.append(Layer(c.offset(by: -(r - r * cos(t))), z: h - r + r * sin(t)))
+        }
+        return loft(layers)
     }
 
     /// Un creux vertical dans une forme droite : contour et hauteurs (repère de la forme).

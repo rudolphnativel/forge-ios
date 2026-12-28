@@ -165,4 +165,36 @@ final class FreeAssistantTests: XCTestCase {
         let free = try XCTUnwrap(FreeRules.modify(cap, with: "déverrouille le creux"))
         XCTAssertFalse(free.elements[1].isLocked)
     }
+
+    func testFinishesByPhrase() throws {
+        let box = FreePart(elements: [FreeElement(shape: .box, width: 60, length: 40, height: 10)])
+        let round = try XCTUnwrap(FreeRules.modify(box, with: "arrondis les arêtes de 2 mm"))
+        XCTAssertEqual(round.elements[0].fillet, 2)
+        XCTAssertEqual(round.elements[0].cornerRadius, 0)
+
+        let text = try XCTUnwrap(FreeRules.modify(box, with: "écris EAU dessus"))
+        XCTAssertGreaterThan(text.elements.count, 5)
+        XCTAssertTrue(text.elements.dropFirst().allSatisfy { !$0.isCut && $0.z > 9.9 })
+        let engraved = try XCTUnwrap(FreeRules.modify(box, with: "grave « 12V » dessus"))
+        XCTAssertTrue(engraved.elements.dropFirst().allSatisfy(\.isCut))
+        XCTAssertEqual(FreeRules.writtenText(in: "écris EAU dessus"), "EAU")
+
+        let holes = try XCTUnwrap(FreeRules.modify(box, with: "perce 6 trous de 4 en cercle de 30"))
+        XCTAssertEqual(holes.elements[0].holes.count, 6)
+        for h in holes.elements[0].holes { XCTAssertEqual(hypot(h.x, h.y), 15, accuracy: 1e-9) }
+    }
+
+    func testRepeatMirrorAndReadyPieces() throws {
+        let part = FreePart(elements: [
+            FreeElement(shape: .box, width: 80, length: 40, height: 4),
+            FreeElement(shape: .cylinder, width: 6, height: 10, x: -30, z: 3.95),
+        ])
+        let row = try XCTUnwrap(FreeRules.modify(part, with: "répète le cylindre 4 fois tous les 15 mm"))
+        XCTAssertEqual(row.elements.filter { $0.shape == .cylinder }.map(\.x), [-30, -15, 0, 15])
+        let twin = try XCTUnwrap(FreeRules.modify(part, with: "pareil de l'autre côté pour le cylindre"))
+        XCTAssertEqual(twin.elements.last?.x, 30)
+        let hinge = try XCTUnwrap(FreeRules.modify(part, with: "ajoute une charnière"))
+        XCTAssertEqual(hinge.elements.count, 2 + FreePart.hingeLeaf().count)
+        XCTAssertGreaterThan(hinge.elements[2].z, 3.9)
+    }
 }
