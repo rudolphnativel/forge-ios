@@ -1,0 +1,28 @@
+# Tests sur l'iPhone, versions v0.012.00 à v0.017.00 (nuit du 28/12/2026)
+
+Installe la dernière version de `main` (voir README), puis fais les tests dans l'ordre. Chacun dit ce que tu dois voir.
+Réponds par numéro : « 1 ok, 4 non » ou une capture suffit.
+
+**Si tu n'en fais qu'un : le 6** (toucher la pièce puis dire ce qu'il faut).
+
+1. **Version** : Réglages, en bas. Tu lis « v0.017.00 ».
+2. **Une seule porte** : à l'accueil, un grand bouton « Créer une pièce ». Dedans, « Dis ce que tu veux » en premier, puis « Ou pars de… », et « Plus » replié en bas. L'écran tient sans défiler.
+3. **Bouchon qui se visse** : Créer une pièce → « Bouchon pour bouteille d'eau, qui se visse ». Tu vois un bouchon creux avec un filet à l'intérieur ; exporte-le en 3MF : il s'ouvre entier dans ton logiciel d'impression.
+4. **L'IA demande** : écris « une plaque avec un trou taraudé ». Forge te propose M3, M4, M5… au lieu de deviner. Touche M5 : la plaque apparaît, percée en M5.
+5. **Évider et creuser** : « Boîte 60 × 40 × 30 évidée, paroi 2 mm », puis « ajoute un logement pour un aimant de 10 × 3 ». La boîte est creuse, ouverte en haut, et le logement est creusé dans le fond.
+6. **Toucher pour dire « ici »** : pars d'une pièce scannée (Copier) ou d'un fichier 3D. Touche un flanc : un point orange apparaît. Écris « un cylindre de 10 mm, 15 de long ». Le cylindre sort du flanc, couché, à l'endroit touché.
+7. **Mesurer** : bouton « Mesurer », touche deux points de la pièce : la distance s'affiche en mm.
+8. **Finitions** : « Plaque 80 × 50 × 4, arêtes arrondies, écris FORGE dessus ». Les arêtes du haut sont arrondies et FORGE est en relief. Puis « perce 6 trous de 4 en cercle de 36 » sur un disque de 50.
+9. **Morceaux prêts** : menu « Morceaux prêts » → Charnière. Deux moitiés apparaissent, avec leurs nœuds percés en 3,3 mm.
+10. **Retoucher le scan** : sur une pièce scannée avec Copier, « Modifier le scan » → « Couper à une hauteur… », garde le bas. La pièce est coupée et refermée ; exporte : le fichier est fermé. Essaie aussi « Bloc de calage à sa forme ».
+11. **Percer le scan** : touche le dessus d'une pièce scannée, écris « perce ici en 6 ». Un trou traverse la pièce.
+12. **Rien ne se perd** : quitte Créer, va dans Mes projets, rouvre la pièce : la pièce de départ et tes ajouts sont là. Renomme-la, puis supprime un essai.
+13. **Ça rentre ? sur une pièce créée** : imprime le bouchon du test 3. Dans le projet, « Ça rentre ? » → « Forcé » : une version 2 apparaît, seul le filet a grandi de 0,2 mm.
+
+## Ce que je n'ai pas pu voir
+Aucun de ces écrans n'a tourné sur un vrai iPhone : la compilation et 199 tests automatiques passent sur le Mac de GitHub, mais le toucher, le clavier et le temps de calcul sur un gros scan (tests 6, 10, 11) sont à regarder en premier.
+
+## Encore à faire avant la v1.0
+- Ton passage sur ces tests, et les scans réels (Combler, Miroir, Copier) du fil scan.
+- L'abonnement (F-42) : il attend le compte Apple Developer payant.
+- La v1.0 (publication) : seulement avec ton « oui ».

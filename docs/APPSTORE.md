@@ -1,26 +1,26 @@
-# Fiche App Store de Forge (F-45), brouillon du 27/12/2026
+# Fiche App Store de Forge (F-45), brouillon du 27/12/2026, revu le 28/12 (création libre)
 
 À reprendre au moment de la publication (compte Apple Developer payant). Règle : jamais « précision au millimètre », « conforme » ni « garanti ». Aucun logo de marque sur les captures.
 
 ## Nom et sous-titre
 - Nom : Forge
-- Sous-titre (30 caractères) : Scanne, imprime, ça rentre
+- Sous-titre (30 caractères) : Scanne, dis, imprime : ça rentre
 
 ## Texte promotionnel (170 caractères)
-Pour iPhone Pro avec LiDAR. Scanne un trou, une pièce cassée ou un cache manquant : Forge fabrique la pièce à imprimer en 3D, et la corrige si elle ne rentre pas.
+Pour iPhone Pro avec LiDAR. Scanne une pièce, touche l'endroit, dis ce qu'il faut : Forge construit la pièce à imprimer en 3D, aux cotes, et la corrige si elle ne rentre pas.
 
 ## Description
 iPhone Pro avec LiDAR (iPhone 15 Pro ou plus récent) indispensable.
 
-Un cache perdu, un trou à boucher, un clip cassé, un jumeau à fabriquer pour le côté opposé ? Forge relève la forme avec le LiDAR de ton iPhone et prépare la pièce à imprimer en 3D.
+Crée ce que tu veux sur ta pièce. Scanne-la, touche l'endroit, et dis-le : « un cylindre de 10 mm ici, percé en M5 », « écris EAU dessus », « arrondis les arêtes de 2 mm ». Forge construit la pièce aux cotes, la retouche en phrase autant de fois que tu veux, et garde ce qui doit s'emboîter.
 
+• Créer une pièce : pars de rien, d'une pièce scannée, d'un fichier 3D ou d'un trou à boucher.
+• Creuser, évider, visser : poches, logements d'écrou ou d'aimant, bouchon de bouteille qui se visse.
+• Morceaux prêts : charnière, clip, ergot, passe-câble, crochet, avec leurs jeux.
+• Retoucher le scan : le couper, le percer, l'épaissir, ou faire un bloc de calage à sa forme.
 • Combler : un bouchon ou un cache qui épouse le bord du trou.
-• Réparer : dis ce que tu veux (« affleurant, bien serré, clipsé ») et Forge règle la pièce.
-• Miroir : le jumeau symétrique d'une pièce, pour l'autre côté.
-• Copier : une pièce à l'identique.
-• Créer : décris une entretoise, une rondelle, une cale, avec ses cotes.
-• Ajouter à un objet : bouchon de bouteille, pince de paquet, carénage.
-• Ma maison : relevé des salles, cotes, plan et maquette à imprimer.
+• Miroir et Copier : le jumeau de l'autre côté, ou la même pièce.
+• Dans « Plus » : maison, figurine, décor.
 
 Ça ne rentre pas du premier coup ? Dis « forcé » ou « flotte » : Forge crée la version corrigée, sans effacer la précédente. Les retouches sont toujours gratuites.
 
@@ -34,11 +34,11 @@ Forge fabrique des pièces non structurelles : pas de pièce de sécurité (frei
 impression 3d,lidar,scan,bouchon,cache,pièce,stl,3mf,garage,bricolage,réparation,entretoise
 
 ## Captures (iPhone 6,9 pouces), dans cet ordre
-1. Le trou d'un cache de pare-chocs, bord surligné en orange : « Touche le bord. »
-2. Le bouchon en 3D au-dessus du trou, cote affichée : « La pièce prend la forme. »
-3. « Ça rentre ? » avec Forcé / Pile / Flotte : « Pas pile ? Forge corrige. »
-4. Miroir : la pièce et son jumeau : « L'autre côté, en symétrique. »
-5. Ma maison : plan coté d'un étage : « Ton plan, prêt à relire. »
+1. Une pièce scannée grise, un point orange touché sur son flanc : « Touche l'endroit. »
+2. La phrase « un cylindre de 10, percé en M5 » et l'ajout orange posé à cet endroit : « Dis ce qu'il faut. »
+3. Un bouchon de bouteille fileté en coupe : « Ça se visse. »
+4. « Ça rentre ? » avec Forcé / Pile / Flotte : « Pas pile ? Forge corrige. »
+5. Le bouchon de trou en 3D au-dessus du trou : « Un trou ? Il prend sa forme. »
 
 ## Vidéo d'aperçu (20 s)
 Trou → scan du bord (4 s) → aperçu de la pièce (3 s) → impression accélérée (6 s) → la pièce clipsée dans le trou (4 s) → « Pile » (3 s). Sans musique de marque, sans logo de constructeur.
