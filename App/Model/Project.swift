@@ -103,6 +103,9 @@ final class Project {
     var buildingData: Data?
     /// Création libre (F-55) : la liste des formes, pour retravailler la pièce plus tard.
     var recipeData: Data?
+    /// Création libre sur une pièce de départ (scan, fichier) : la pièce de départ, pour la retrouver en rouvrant.
+    @Attribute(.externalStorage) var startData: Data?
+    var startName: String?
 
     init(name: String, mode: WorkMode, summary: String, mesh: Mesh) {
         self.name = name
@@ -132,6 +135,26 @@ final class Project {
     var building: Building? {
         get { buildingData.flatMap { try? JSONDecoder().decode(Building.self, from: $0) } }
         set { buildingData = newValue.flatMap { try? JSONEncoder().encode($0) } }
+    }
+
+    /// Pièce de départ gardée (création libre sur un scan), posée et centrée.
+    var startMesh: Mesh? {
+        startData.flatMap { try? MeshImporter.mesh(from: $0, fileExtension: "stl") }
+    }
+
+    func setStart(_ mesh: Mesh?, name: String?) {
+        startData = mesh.map { MeshExporter.binarySTL($0, header: name ?? self.name) }
+        startName = mesh == nil ? nil : name
+    }
+
+    /// Reconstruit la pièce créée (F-55) : la pièce de départ, creusée par les formes creuses, et les formes ajoutées.
+    func rebuiltFreeMesh(_ part: FreePart) throws -> Mesh {
+        var m = Mesh()
+        if let start = startMesh {
+            m = part.elements.contains(where: \.isCut) ? try MeshEdit.carve(start, with: part) : start
+        }
+        if !(part.isOnlyCuts && startData != nil) { m.append(try part.build()) }
+        return m.placedOnBed()
     }
 
     var mesh: Mesh {
