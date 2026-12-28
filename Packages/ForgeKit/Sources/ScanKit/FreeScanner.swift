@@ -352,9 +352,11 @@ struct StoredSamples: Sequence, Sendable {
             CVPixelBufferLockBaseAddress(depth, [])
             if let base = CVPixelBufferGetBaseAddress(depth) {
                 let row = CVPixelBufferGetBytesPerRow(depth)
-                depthData.withUnsafeBytes { src in
+                depthData.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
+                    guard let from = src.baseAddress else { return }
+                    let bytes: Int = dw * 4
                     for j in 0..<dh {
-                        memcpy(base.advanced(by: j * row), src.baseAddress!.advanced(by: j * dw * 4), dw * 4)
+                        memcpy(base.advanced(by: j * row), from.advanced(by: j * bytes), bytes)
                     }
                 }
             }
@@ -367,14 +369,15 @@ struct StoredSamples: Sequence, Sendable {
             CVPixelBufferLockBaseAddress(mask, [])
             if let base = CVPixelBufferGetBaseAddress(mask) {
                 let row = CVPixelBufferGetBytesPerRow(mask)
-                maskData.withUnsafeBytes { src in
-                    let m = src.bindMemory(to: UInt8.self)
-                    for y in 0..<height {
-                        let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
-                        let sy = min(y * dh / height, dh - 1)
-                        for x in 0..<width {
-                            line[x] = m[sy * dw + min(x * dw / width, dw - 1)]
-                        }
+                let m: [UInt8] = Array(maskData)
+                let lastRow: Int = dh - 1, lastColumn: Int = dw - 1
+                for y in 0..<height {
+                    let line: UnsafeMutablePointer<UInt8> = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
+                    let sy: Int = Swift.min(y * dh / height, lastRow)
+                    let start: Int = sy * dw
+                    for x in 0..<width {
+                        let sx: Int = Swift.min(x * dw / width, lastColumn)
+                        line[x] = m[start + sx]
                     }
                 }
             }
