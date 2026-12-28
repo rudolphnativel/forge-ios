@@ -5,7 +5,7 @@ Réponds par numéro : « 1 ok, 4 non » ou une capture suffit.
 
 **Si tu n'en fais qu'un : le 6** (toucher la pièce puis dire ce qu'il faut).
 
-1. **Version** : Réglages, en bas. Tu lis « v0.017.00 ».
+1. **Version** : Réglages, en bas. Tu lis « v0.017.01 ».
 2. **Une seule porte** : à l'accueil, un grand bouton « Créer une pièce ». Dedans, « Dis ce que tu veux » en premier, puis « Ou pars de… », et « Plus » replié en bas. L'écran tient sans défiler.
 3. **Bouchon qui se visse** : Créer une pièce → « Bouchon pour bouteille d'eau, qui se visse ». Tu vois un bouchon creux avec un filet à l'intérieur ; exporte-le en 3MF : il s'ouvre entier dans ton logiciel d'impression.
 4. **L'IA demande** : écris « une plaque avec un trou taraudé ». Forge te propose M3, M4, M5… au lieu de deviner. Touche M5 : la plaque apparaît, percée en M5.
