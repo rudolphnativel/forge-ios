@@ -84,13 +84,16 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
     public var wall: Double?
     /// Profondeur du filet d'une forme creusée et filetée (F-58) ; par défaut 0,6 × pas.
     public var threadDepth: Double?
+    /// Cote tenue (F-66) : la forme s'emboîte sur l'objet, ses cotes ne changent pas quand on retouche le reste.
+    public var locked: Bool?
 
     public var isCut: Bool { cut ?? false }
+    public var isLocked: Bool { locked ?? false }
 
     public init(id: UUID = UUID(), shape: FreeShape, width: Double, length: Double = 0, height: Double,
                 cornerRadius: Double = 0, pitch: Double = 0, x: Double = 0, y: Double = 0, z: Double = 0,
                 rotation: Double = 0, lying: Bool = false, holes: [FreeHole] = [], profile: Contour? = nil,
-                cut: Bool? = nil, wall: Double? = nil, threadDepth: Double? = nil) {
+                cut: Bool? = nil, wall: Double? = nil, threadDepth: Double? = nil, locked: Bool? = nil) {
         self.id = id
         self.shape = shape
         self.width = width
@@ -108,6 +111,7 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
         self.cut = cut
         self.wall = wall
         self.threadDepth = threadDepth
+        self.locked = locked
     }
 
     /// Description courte en français : « Cylindre Ø 30 × 6 mm, trou taraudé M8 ».
@@ -129,6 +133,7 @@ public struct FreeElement: Codable, Sendable, Equatable, Identifiable {
         }
         if let wall { s += ", évidé (paroi \(f(wall)) mm)" }
         if lying { s += ", couché" }
+        if isLocked { s += ", cotes tenues" }
         if !holes.isEmpty {
             let parts = holes.map { h -> String in
                 let kind = h.isThreaded ? "taraudé \(FreePart.threadName(diameter: h.diameter, pitch: h.threadPitch ?? 0))" : "Ø \(f(h.diameter))"
@@ -435,6 +440,41 @@ public struct FreePart: Codable, Sendable, Equatable {
         s.holes = []
         s.wall = nil
         return s
+    }
+
+    // MARK: Poser à l'endroit touché (F-59)
+
+    /// Pose des formes à l'endroit touché d'une pièce : sur le dessus, dessous, ou couchée contre un flanc
+    /// (une forme seule sort alors perpendiculaire au flanc). `normal` est la normale de la surface touchée.
+    public static func placed(_ elements: [FreeElement], at point: Vec3, normal: Vec3) -> [FreeElement] {
+        guard let first = elements.first else { return elements }
+        let n = normal.normalized
+        var out = elements
+        let bottom = elements.map(\.z).min() ?? 0
+        let top = elements.map { $0.z + ($0.lying ? $0.width : $0.height) }.max() ?? 0
+        func shift(dz: Double) {
+            let dx = point.x - first.x, dy = point.y - first.y
+            for i in out.indices { out[i].x += dx; out[i].y += dy; out[i].z += dz }
+        }
+        if n.z >= 0.6 {
+            shift(dz: point.z - 0.05 - bottom)
+        } else if n.z <= -0.6 {
+            shift(dz: point.z + 0.05 - top)
+        } else if elements.count == 1, !first.lying {
+            // Contre un flanc : la forme se couche et sort dans le sens de la normale.
+            let h = Vec2(n.x, n.y).normalized
+            var e = first
+            e.lying = true
+            e.rotation = atan2(h.y, h.x) * 180 / .pi
+            let reach = e.height / 2 - 0.05
+            e.x = point.x + h.x * reach
+            e.y = point.y + h.y * reach
+            e.z = point.z - e.width / 2
+            out = [e]
+        } else {
+            shift(dz: point.z - bottom)
+        }
+        return out
     }
 
     // MARK: Filetages ISO
@@ -854,7 +894,7 @@ extension FreePart {
         return FreePart(name: "Bouchon de bouteille", elements: [
             FreeElement(shape: .cylinder, width: inner + 2 * wall, height: height),
             FreeElement(shape: .cylinder, width: inner, height: height - top + 1, pitch: neck.pitch, z: top,
-                        cut: true, threadDepth: (neck.threadDiameter - neck.rootDiameter) / 2),
+                        cut: true, threadDepth: (neck.threadDiameter - neck.rootDiameter) / 2, locked: true),
         ])
     }
 

@@ -87,7 +87,8 @@ public struct FreeAssistant: Sendable {
     "trous": [{"diametre", "x", "y" (par rapport au centre de la forme), "profondeur" (0 = débouchant), "pas" (0 = lisse ; pour un taraudage M8, diametre 8 et pas 1.25)}].
     "creux" (vrai si la forme retire de la matière : poche, fente, logement d'écrou ou d'aimant, intérieur d'un bouchon), \
     "paroi" (épaisseur gardée si la forme est évidée et ouverte en haut, 0 sinon), \
-    "pas" d'un cylindre creux = filet intérieur (bouchon qui se visse sur un goulot), "profondeur_filet". \
+    "pas" d'un cylindre creux = filet intérieur (bouchon qui se visse sur un goulot), "profondeur_filet", \
+    "tenue" (vrai si ses cotes s'emboîtent sur l'objet : ne les change jamais, garde-la telle quelle). \
     Règles : une forme posée sur une autre commence à la hauteur du dessus de l'autre (z). Un trou débouchant traverse toute la pièce ; \
     un trou borgne ne perce que la forme où il est écrit. Garde 1 mm de matière autour de chaque trou. \
     Une forme creuse doit toucher une forme pleine ; il faut au moins une forme pleine. \
@@ -176,6 +177,7 @@ public enum FreePartCodec {
             if e.isCut { o["creux"] = true }
             if let wall = e.wall { o["paroi"] = r(wall) }
             if let d = e.threadDepth { o["profondeur_filet"] = r(d) }
+            if e.isLocked { o["tenue"] = true }
             if !e.holes.isEmpty {
                 o["trous"] = e.holes.map { h -> [String: Any] in
                     ["diametre": r(h.diameter), "x": r(h.x), "y": r(h.y), "profondeur": r(h.depth ?? 0), "pas": r(h.threadPitch ?? 0)]
@@ -216,6 +218,7 @@ public enum FreePartCodec {
             e.rotation = n("rotation") ?? 0
             e.lying = f["couchee"] as? Bool ?? false
             if f["creux"] as? Bool == true { e.cut = true }
+            if f["tenue"] as? Bool == true { e.locked = true }
             if let wall = n("paroi"), wall > 0 { e.wall = OnlineAssistant.clamp(wall, 0.8, 50) }
             if e.isCut, shape == .cylinder, let p = n("pas"), p > 0 {
                 e.pitch = OnlineAssistant.clamp(p, 0.35, 6)
@@ -564,6 +567,19 @@ enum FreeRules {
                 p.elements.append(e)
                 break
             }
+        }
+        // Cotes tenues (F-66) : ce qui s'emboîte sur l'objet ne bouge pas, sauf si on le déverrouille.
+        let unlock = t.contains("déverrouill") || t.contains("deverrouill")
+        for k in part.elements.indices where k < p.elements.count && part.elements[k].isLocked {
+            if unlock { p.elements[k].locked = nil; continue }
+            let o = part.elements[k]
+            p.elements[k].width = o.width
+            p.elements[k].length = o.length
+            p.elements[k].height = o.height
+            p.elements[k].holes = o.holes
+            p.elements[k].pitch = o.pitch
+            p.elements[k].wall = o.wall
+            p.elements[k].cornerRadius = o.cornerRadius
         }
         return p == part ? nil : p
     }
