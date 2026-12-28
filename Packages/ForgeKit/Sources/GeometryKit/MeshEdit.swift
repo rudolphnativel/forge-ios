@@ -88,7 +88,21 @@ public enum MeshEdit {
                 out.triangles.append(Triangle(base, base + 1, base + 2))
             }
         }
-        return out.welded(tolerance: 1e-5)
+        return compacted(out.welded(tolerance: 1e-5))
+    }
+
+    /// Retire les sommets qu'aucun triangle n'utilise (le haut coupé), pour que les dimensions soient justes.
+    static func compacted(_ mesh: Mesh) -> Mesh {
+        var map = [Int](repeating: -1, count: mesh.vertices.count)
+        var out = Mesh()
+        for t in mesh.triangles {
+            for v in [t.a, t.b, t.c] where map[v] < 0 {
+                map[v] = out.vertices.count
+                out.vertices.append(mesh.vertices[v])
+            }
+            out.triangles.append(Triangle(map[t.a], map[t.b], map[t.c]))
+        }
+        return out
     }
 
     /// Épaissit (ou amincit, si `distance` est négatif) la pièce : chaque sommet avance le long de la normale.
