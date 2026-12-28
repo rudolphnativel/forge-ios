@@ -56,20 +56,32 @@ extension FreePart {
 
     // MARK: Morceaux prêts (F-64), jeux de la partie 7 compris
 
-    /// Les morceaux proposés : nom affiché, mots qui les appellent, éléments (posés à l'origine, base à z = 0).
-    public static let readyPieces: [(name: String, words: [String], elements: [FreeElement])] = [
-        ("Charnière", ["charnière", "charniere"], hingeLeaf()),
-        ("Clip", ["clip", "clips", "agrafe"], clip()),
-        ("Ergot de centrage", ["ergot", "pion de centrage", "plot de centrage"], [
+    /// Un morceau prêt : nom affiché, mots qui l'appellent, éléments (posés à l'origine, base à z = 0).
+    public struct ReadyPiece: Sendable {
+        public let name: String
+        public let words: [String]
+        public let elements: [FreeElement]
+        init(_ name: String, _ words: [String], _ elements: [FreeElement]) {
+            self.name = name
+            self.words = words
+            self.elements = elements
+        }
+    }
+
+    /// Les morceaux proposés dans Créer.
+    public static let readyPieces: [ReadyPiece] = [
+        ReadyPiece("Charnière", ["charnière", "charniere"], hingeLeaf()),
+        ReadyPiece("Clip", ["clip", "clips", "agrafe"], clip()),
+        ReadyPiece("Ergot de centrage", ["ergot", "pion de centrage", "plot de centrage"], [
             FreeElement(shape: .cylinder, width: 4, height: 4),
             FreeElement(shape: .cone, width: 4, length: 2.4, height: 1.5, z: 3.95),
         ]),
-        ("Nervure", ["nervure", "renfort"], [FreeElement(shape: .box, width: 30, length: 2, height: 8, x: 0)]),
-        ("Passe-câble", ["passe-câble", "passe câble", "passe-cable", "passe cable", "œillet", "oeillet"], [
+        ReadyPiece("Nervure", ["nervure", "renfort"], [FreeElement(shape: .box, width: 30, length: 2, height: 8, x: 0)]),
+        ReadyPiece("Passe-câble", ["passe-câble", "passe câble", "passe-cable", "passe cable", "œillet", "oeillet"], [
             FreeElement(shape: .cylinder, width: 14, height: 6, holes: [FreeHole(diameter: 7)]),
             FreeElement(shape: .box, width: 8, length: 1.5, height: 7, x: 5.5, z: -0.5, cut: true),
         ]),
-        ("Crochet", ["crochet", "patère", "patere"], [
+        ReadyPiece("Crochet", ["crochet", "patère", "patere"], [
             FreeElement(shape: .box, width: 10, length: 6, height: 25),
             FreeElement(shape: .box, width: 10, length: 14, height: 6, y: 4, z: 19),
             FreeElement(shape: .box, width: 10, length: 4, height: 12, y: 9, z: 24.95, fillet: 1.5),
@@ -115,5 +127,40 @@ extension FreePart {
             return (piece.name, piece.elements.map { var e = $0; e.id = UUID(); return e })
         }
         return nil
+    }
+}
+
+// MARK: - « Ça rentre ? » sur une pièce créée (F-56, F-66)
+
+extension FreePart {
+    /// Ce qui s'emboîte : les formes à cotes tenues ; sinon les formes creuses et les trous.
+    var fitElements: [Int] {
+        let locked = elements.indices.filter { elements[$0].isLocked }
+        if !locked.isEmpty { return locked }
+        return elements.indices.filter { elements[$0].isCut || !elements[$0].holes.isEmpty }
+    }
+
+    /// Desserre (`looser`) ou resserre l'emboîtement de `step` mm sur le diamètre : les creux et trous
+    /// s'agrandissent, les formes pleines qui entrent dans l'objet rétrécissent. Le reste ne bouge pas.
+    /// Renvoie nil s'il n'y a rien qui s'emboîte.
+    public func fitAdjusted(looser: Bool, step: Double = 0.2) -> FreePart? {
+        let targets = fitElements
+        guard !targets.isEmpty, step > 0 else { return nil }
+        let d = looser ? step : -step
+        var p = self
+        for i in targets {
+            var e = p.elements[i]
+            if e.isCut {
+                e.width = max(0.4, e.width + d)
+                if e.shape == .box || e.shape == .profile { e.length = max(0.4, e.length + d) }
+            } else if e.isLocked {
+                // Une forme pleine tenue entre dans l'objet (ergot, tenon) : plus lâche = plus fine.
+                e.width = max(0.4, e.width - d)
+                if e.shape == .box || e.shape == .profile { e.length = max(0.4, e.length - d) }
+            }
+            e.holes = e.holes.map { var h = $0; h.diameter = max(0.4, h.diameter + d); return h }
+            p.elements[i] = e
+        }
+        return p
     }
 }
