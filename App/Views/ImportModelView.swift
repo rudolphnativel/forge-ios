@@ -209,7 +209,7 @@ struct ImportModelView: View {
                         }
                     }
                     if !result.isWatertight {
-                        Label("Ce maillage n'est pas fermé : la plupart des trancheurs le réparent, mais vérifie l'aperçu.", systemImage: "exclamationmark.triangle")
+                        Label("Cette pièce n'est pas fermée : ton logiciel d'impression la répare souvent, mais vérifie l'aperçu. On ne pourra pas la couper ni la percer.", systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(Theme.warning)
                     }
                 }
