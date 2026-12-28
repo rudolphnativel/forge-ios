@@ -215,3 +215,64 @@ final class CSGTests: XCTestCase {
         XCTAssertEqual(CSG.subtract(a, b), a)
     }
 }
+
+final class FinishTests: XCTestCase {
+    func testRoundedBoxHasNoSharpTopEdge() throws {
+        let plain = try FreePart(elements: [FreeElement(shape: .box, width: 40, length: 30, height: 10)]).build()
+        let round = try FreePart(elements: [FreeElement(shape: .box, width: 40, length: 30, height: 10, fillet: 2)]).build()
+        XCTAssertTrue(round.isWatertight)
+        XCTAssertLessThan(round.signedVolume, plain.signedVolume)
+        XCTAssertGreaterThan(round.signedVolume, plain.signedVolume * 0.9)
+        // Plus aucun point sur l'arête vive du haut : en haut, on est en retrait de 2 mm.
+        let topEdge = round.vertices.filter { $0.z > 9.99 && abs($0.x) > 19.9 }
+        XCTAssertTrue(topEdge.isEmpty)
+        let corner = round.vertices.filter { abs($0.x) > 19.95 && abs($0.y) > 14.95 }
+        XCTAssertTrue(corner.isEmpty, "les angles verticaux sont arrondis aussi")
+    }
+
+    func testRoundedCylinderWithHoleIsPrintable() throws {
+        let mesh = try FreePart(elements: [FreeElement(shape: .cylinder, width: 30, height: 8, holes: [FreeHole(diameter: 6)], fillet: 1.5)]).build()
+        XCTAssertTrue(MeshQuality.check(mesh).verdict.isPrintable)
+        XCTAssertLessThan(mesh.signedVolume, Double.pi * 15 * 15 * 8 - Double.pi * 9 * 8)
+    }
+
+    func testStrokeTextSitsOnTopAndFits() throws {
+        let strokes = FreePart.strokeText("EAU", size: 10, depth: 0.8, z: 5)
+        XCTAssertFalse(strokes.isEmpty)
+        let mesh = try FreePart(elements: [FreeElement(shape: .box, width: 50, length: 20, height: 5)] + strokes).build()
+        let b = try XCTUnwrap(mesh.bounds)
+        XCTAssertEqual(b.max.z, 5.75, accuracy: 0.01)
+        XCTAssertLessThan(b.max.x, 25)
+        XCTAssertTrue(FreePart.strokeText("é", size: 6, depth: 1, z: 0).count == FreePart.strokeText("E", size: 6, depth: 1, z: 0).count)
+    }
+
+    func testEngravedTextRemovesMatter() throws {
+        let box = FreeElement(shape: .box, width: 50, length: 20, height: 5)
+        let plain = try FreePart(elements: [box]).build()
+        let mesh = try FreePart(elements: [box] + FreePart.strokeText("12", size: 8, depth: 0.8, z: 5, engraved: true)).build()
+        XCTAssertLessThan(mesh.signedVolume, plain.signedVolume - 1)
+        XCTAssertEqual(mesh.bounds?.max.z ?? 0, 5, accuracy: 0.01)
+    }
+
+    func testRowCircleMirror() {
+        let e = FreeElement(shape: .cylinder, width: 6, height: 4, x: 10)
+        let row = FreePart.row(of: e, count: 4, spacing: 15)
+        XCTAssertEqual(row.map(\.x), [25, 40, 55])
+        let ring = FreePart.circle(of: e, count: 6, diameter: 40)
+        XCTAssertEqual(ring.count, 6)
+        for c in ring { XCTAssertEqual(hypot(c.x, c.y), 20, accuracy: 1e-9) }
+        XCTAssertEqual(FreePart.mirrored(e).x, -10)
+        let holes = FreePart.holesOnCircle(FreeHole(diameter: 4), count: 6, diameter: 40)
+        XCTAssertEqual(holes.count, 6)
+        XCTAssertEqual(Set(holes.map(\.id)).count, 6)
+    }
+
+    func testReadyPiecesBuild() throws {
+        for piece in FreePart.readyPieces {
+            let mesh = try FreePart(elements: piece.elements).build()
+            XCTAssertGreaterThan(mesh.signedVolume, 0, piece.name)
+        }
+        XCTAssertEqual(FreePart.readyPiece(in: "ajoute une charnière")?.name, "Charnière")
+        XCTAssertNil(FreePart.readyPiece(in: "un cylindre de 10"))
+    }
+}
