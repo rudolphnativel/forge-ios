@@ -122,7 +122,9 @@ final class FreePartTests: XCTestCase {
         ])
         let mesh = try part.build()
         let pocket = Double.pi * 10 * 10 * 6
-        XCTAssertEqual(mesh.signedVolume, 50 * 50 * 10 - pocket, accuracy: pocket * 0.05)
+        // Les tranches se recouvrent de 0,05 mm (un seul volume au tranchage) : compté deux fois ici.
+        let overlap = 50.0 * 50 * 0.05
+        XCTAssertEqual(mesh.signedVolume, 50 * 50 * 10 - pocket + overlap, accuracy: pocket * 0.05)
         XCTAssertTrue(MeshQuality.check(mesh).verdict.isPrintable)
     }
 
@@ -144,7 +146,8 @@ final class FreePartTests: XCTestCase {
         let mesh = try part.build()
         let notch = 5.0 * 10 * 10
         XCTAssertEqual(mesh.signedVolume, 40 * 20 * 10 - notch, accuracy: 5)
-        XCTAssertLessThan(try XCTUnwrap(mesh.bounds).max.x, 15.01)
+        // Plus aucune matière dans l'encoche (x > 15, |y| < 5).
+        XCTAssertFalse(mesh.vertices.contains { $0.x > 15.01 && abs($0.y) < 4.99 })
     }
 
     func testBottleCapIsHollowAndThreaded() throws {
