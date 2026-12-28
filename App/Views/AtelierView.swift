@@ -29,12 +29,17 @@ struct AtelierView: View {
     /// Variante : normale, dépannage rapide ou fusible (F-21, F-22).
     @State private var variant: PartVariant = .standard
     @State private var showOnline = false
+    /// Consigne en phrase (F-67 : Réparer est devenu la barre de phrase du bouchon).
+    @State private var instruction: String
+    @State private var draft = ""
+    @FocusState private var phraseFocused: Bool
 
     init(source: AtelierSource, path: Binding<NavigationPath>) {
         self.source = source
         self._path = path
         self._contour = State(initialValue: source.contour)
         self._measured = State(initialValue: source.planarityError == nil)
+        self._instruction = State(initialValue: source.instruction)
         // Jeu de départ : celui appris dans Mon atelier pour la matière choisie (F-16).
         var start = source.initialSettings
         if start == PlugSettings() {
@@ -56,17 +61,43 @@ struct AtelierView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 8) {
+                        TextField("Dis ce que tu veux : « plus profond de 3 mm », « sans lèvre »…", text: $draft, axis: .vertical)
+                            .lineLimit(1...3)
+                            .focused($phraseFocused)
+                            .padding(12)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                        Button {
+                            let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !text.isEmpty else { return }
+                            instruction = text
+                            draft = ""
+                            phraseFocused = false
+                            Task { await readInstruction() }
+                        } label: {
+                            Image(systemName: "arrow.up").font(.headline).frame(width: 28, height: 28)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Theme.accent)
+                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty || isThinking)
+                    }
                     if isThinking {
                         Label("L'assistant lit ta consigne…", systemImage: "sparkles")
                             .foregroundStyle(Theme.accent)
                     } else if let s = aiSummary {
                         Label(s, systemImage: "sparkles").font(.subheadline).foregroundStyle(.secondary)
                     }
-                    if !isThinking && !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty
-                        && SafetyRules.blockedTerm(in: source.instruction) == nil {
+                    if !isThinking && !instruction.trimmingCharacters(in: .whitespaces).isEmpty
+                        && SafetyRules.blockedTerm(in: instruction) == nil {
                         Button("Demander à l'IA en ligne", systemImage: "network") { showOnline = true }
                             .font(.subheadline)
                     }
+                    Button("Créer librement à partir de ce trou", systemImage: "wand.and.stars") {
+                        // Création libre (F-55) : le contour relevé devient une forme modifiable.
+                        FreeStart.pending = FreeStart(name: defaultName, mesh: PlugBuilder.printable(mesh), contour: contour)
+                        path.append(Route.create)
+                    }
+                    .font(.subheadline)
                     Picker("Variante", selection: $variant) {
                         ForEach(PartVariant.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
@@ -108,7 +139,7 @@ struct AtelierView: View {
             .frame(height: 330)
             .background(Theme.surface)
         }
-        .navigationTitle(source.mode == .repair ? "Réparer" : "Bouchon")
+        .navigationTitle("Bouchon")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -138,22 +169,12 @@ struct AtelierView: View {
         .onChange(of: contour) { rebuild() }
         .task {
             rebuild()
-            if let term = SafetyRules.blockedTerm(in: source.instruction) {
-                error = SafetyRules.refusal(for: term)
-            } else if !source.instruction.trimmingCharacters(in: .whitespaces).isEmpty {
-                isThinking = true
-                let fit = await PartAssistant().fit(for: source.instruction, base: settings)
-                withAnimation(Theme.spring) {
-                    settings = fit.settings
-                    aiSummary = fit.summary
-                    isThinking = false
-                }
-            }
+            await readInstruction()
         }
         .fullScreenCover(isPresented: $showAR) { arPreview }
         .sheet(isPresented: $showOnline) {
             OnlineAISheet(kind: "reparer", instructions: OnlineAssistant.fitInstructions,
-                          prompt: OnlineAssistant.fitPrompt(instruction: source.instruction, base: settings)) { answer in
+                          prompt: OnlineAssistant.fitPrompt(instruction: instruction, base: settings)) { answer in
                 let fit = try OnlineAssistant.fit(fromJSON: answer, base: settings)
                 withAnimation(Theme.spring) {
                     settings = fit.settings
@@ -252,6 +273,23 @@ struct AtelierView: View {
     private var confidence: ScanConfidence {
         ScanAssessment.confidence(size: min(contour.size.x, contour.size.y),
                                   planarityError: source.planarityError, measured: measured)
+    }
+
+    /// Lit la consigne en phrase et règle le bouchon (IA de l'iPhone, sinon règles).
+    private func readInstruction() async {
+        let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if let term = SafetyRules.blockedTerm(in: text) {
+            error = SafetyRules.refusal(for: term)
+            return
+        }
+        isThinking = true
+        let fit = await PartAssistant().fit(for: text, base: settings)
+        withAnimation(Theme.spring) {
+            settings = fit.settings
+            aiSummary = fit.summary
+            isThinking = false
+        }
     }
 
     private func rebuild() {
