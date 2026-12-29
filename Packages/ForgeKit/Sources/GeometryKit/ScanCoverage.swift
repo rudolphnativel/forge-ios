@@ -94,6 +94,21 @@ public struct ScanCoverage: Sendable, Equatable {
         return nil
     }
 
+    /// Note du scan sur 100 : le tour bas compte le plus, puis le haut des côtés et le dessus.
+    public var score: Int {
+        let s = 0.45 * fraction(band: 0) + 0.25 * fraction(band: 1) + 0.15 * fraction(band: 2) + (topSeen ? 0.15 : 0)
+        return Int((s * 100).rounded())
+    }
+
+    /// Ce qui est faible dans le scan, en français (vide si tout est bien vu).
+    public var weaknesses: [String] {
+        var list: [String] = []
+        if fraction(band: 0) < 0.75 { list.append("Le tour à hauteur de l'objet est incomplet") }
+        if fraction(band: 1) < 0.5 { list.append("Le haut des côtés est peu vu") }
+        if !hasTopView { list.append("Le dessus et l'intérieur n'ont pas été vus") }
+        return list
+    }
+
     /// Positions des points du dôme (pour l'affichage), sur une sphère de rayon donné.
     public static func domePoints(center: Vec3, radius: Double) -> [(cell: Cell, position: Vec3)] {
         var points: [(Cell, Vec3)] = []

@@ -21,7 +21,17 @@ struct FreeCaptureView: View {
                 ContentUnavailableView {
                     Label("Objet scanné", systemImage: "checkmark.seal.fill")
                 } description: {
-                    Text("Le modèle 3D est prêt, à l'échelle réelle.")
+                    VStack(spacing: 8) {
+                        Text(scanner.usedLidarOnly
+                             ? "Les photos n'ont pas suffi : le modèle vient du LiDAR seul, moins fin mais à l'échelle réelle."
+                             : "Le modèle 3D est prêt, à l'échelle réelle.")
+                        if let c = scanner.finalCoverage {
+                            Text("Note du scan : \(c.score) / 100").font(.headline)
+                            ForEach(c.weaknesses, id: \.self) { w in
+                                Label(w, systemImage: "exclamationmark.circle").font(.footnote)
+                            }
+                        }
+                    }
                 } actions: {
                     Button("Ouvrir dans \(mode.title)", systemImage: mode.systemImage) {
                         path.append(Route.capturedModel(mode, url))

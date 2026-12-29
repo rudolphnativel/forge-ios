@@ -47,6 +47,12 @@ public final class FreeScanner {
     @ObservationIgnored private var folder: URL?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private let context = CIContext()
+    /// Maillage LiDAR de l'objet, gardé à la fin du scan : repli si le recalcul des photos échoue.
+    @ObservationIgnored private var lidarMesh: Mesh?
+    /// Couverture au moment de terminer, pour la note du scan.
+    public private(set) var finalCoverage: ScanCoverage?
+    /// Le modèle vient du LiDAR seul (moins fin) : le recalcul des photos n'a pas abouti.
+    public private(set) var usedLidarOnly = false
 
     public init() {}
 
@@ -109,6 +115,9 @@ public final class FreeScanner {
         dots = [:]
         center = nil
         coverage = nil
+        finalCoverage = nil
+        lidarMesh = nil
+        usedLidarOnly = false
         photoCount = 0
         lastPose = nil
         lastShotPose = nil
@@ -265,6 +274,10 @@ public final class FreeScanner {
             return
         }
         timer?.invalidate()
+        if let frame = view?.session.currentFrame, let c = center {
+            lidarMesh = Self.lidarMesh(from: frame, center: c, radius: radius)
+        }
+        finalCoverage = coverage
         view?.session.pause()
         phase = .reconstructing(0)
         let output = folder.appending(path: "piece.usdz")
@@ -286,7 +299,7 @@ public final class FreeScanner {
                         self?.phase = .done(output)
                     case .requestError(_, let error):
                         ForgeLog.write("Scan libre : reconstruction en erreur : \(error)")
-                        self?.phase = .failed("Reconstruction impossible : \(error.localizedDescription)")
+                        self?.fallBackToLidar(folder: folder, reason: error.localizedDescription)
                     case .processingCancelled:
                         self?.phase = .failed("Reconstruction annulée.")
                     default:
@@ -295,9 +308,64 @@ public final class FreeScanner {
                 }
                 if case .reconstructing = self?.phase { self?.phase = .done(output) }
             } catch {
-                self?.phase = .failed("Reconstruction impossible : \(error.localizedDescription)")
+                ForgeLog.write("Scan libre : reconstruction impossible : \(error)")
+                self?.fallBackToLidar(folder: folder, reason: error.localizedDescription)
             }
         }
+    }
+
+    /// Le recalcul des photos a échoué : on rend quand même la pièce, tirée du maillage LiDAR.
+    private func fallBackToLidar(folder: URL, reason: String) {
+        guard let mesh = lidarMesh, mesh.triangles.count >= 50 else {
+            phase = .failed("Reconstruction impossible : \(reason)")
+            return
+        }
+        let cleaned = ScanCleanup.removingTable(from: mesh) ?? mesh.placedOnBed()
+        let url = folder.appending(path: "piece-lidar.stl")
+        do {
+            try MeshExporter.binarySTL(cleaned, header: "Forge LiDAR").write(to: url)
+            usedLidarOnly = true
+            phase = .done(url)
+        } catch {
+            phase = .failed("Reconstruction impossible : \(reason)")
+        }
+    }
+
+    /// Triangles du maillage LiDAR dans la zone de l'objet, au-dessus de la table (mm, z en haut).
+    static func lidarMesh(from frame: ARFrame, center c: SIMD3<Float>, radius: Float) -> Mesh {
+        var mesh = Mesh()
+        for case let anchor as ARMeshAnchor in frame.anchors {
+            let g = anchor.geometry
+            let t = anchor.transform
+            let vb = g.vertices
+            let vptr = vb.buffer.contents()
+            var world: [SIMD3<Float>] = []
+            world.reserveCapacity(vb.count)
+            for i in 0..<vb.count {
+                let v = vptr.advanced(by: vb.offset + vb.stride * i).assumingMemoryBound(to: Float.self)
+                let w = t * SIMD4<Float>(v[0], v[1], v[2], 1)
+                world.append(SIMD3(w.x, w.y, w.z))
+            }
+            let f = g.faces
+            guard f.indexCountPerPrimitive == 3 else { continue }
+            let fptr = f.buffer.contents()
+            for i in 0..<f.count {
+                var idx: [Int] = [0, 0, 0]
+                for k in 0..<3 {
+                    let o = (i * 3 + k) * f.bytesPerIndex
+                    idx[k] = f.bytesPerIndex == 4 ? Int(fptr.load(fromByteOffset: o, as: UInt32.self))
+                                                  : Int(fptr.load(fromByteOffset: o, as: UInt16.self))
+                }
+                let p = idx.map { world[$0] }
+                let centroid: SIMD3<Float> = (p[0] + p[1] + p[2]) / 3
+                // On garde un peu de table : elle sert à retrouver le plan et sera retirée.
+                guard simd_distance(centroid, c) < radius * 1.1, centroid.y > c.y - 0.01 else { continue }
+                let base = mesh.vertices.count
+                mesh.vertices += p.map { mm($0) }
+                mesh.triangles.append(Triangle(base, base + 1, base + 2))
+            }
+        }
+        return mesh.welded(tolerance: 0.5)
     }
 
     // MARK: Outils
