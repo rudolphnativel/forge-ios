@@ -11,6 +11,8 @@ struct TerrainSection: View {
     @State private var searching = false
     @State private var message: String?
     @State private var compass = Compass()
+    @State private var askSend = false
+    @AppStorage("adresseCadastreAcceptee") private var addressAccepted = false
 
     var body: some View {
         Section {
@@ -23,7 +25,10 @@ struct TerrainSection: View {
             HStack {
                 TextField("Adresse du terrain", text: $address).textContentType(.fullStreetAddress)
                 if searching { ProgressView() } else {
-                    Button("Chercher") { Task { await search() } }.disabled(address.count < 5)
+                    Button("Chercher") {
+                        if addressAccepted { Task { await search() } } else { askSend = true }
+                    }
+                    .disabled(address.count < 5)
                 }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(Theme.accent) }
@@ -43,6 +48,15 @@ struct TerrainSection: View {
             Text("Terrain")
         } footer: {
             Text("Pour le nord : tiens l'iPhone à plat, le haut pointé vers le haut du plan (le premier mur relevé), puis touche Boussole. L'adresse est envoyée seulement au cadastre public (IGN). Le cadastre n'est pas une limite garantie.")
+        }
+        .alert("Ce qui part de ton iPhone", isPresented: $askSend) {
+            Button("Envoyer l'adresse") {
+                addressAccepted = true
+                Task { await search() }
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Seule l'adresse tapée part au cadastre public (IGN), pour trouver ta parcelle. Tes plans, tes photos et tes relevés restent sur ton iPhone.")
         }
     }
 
@@ -120,7 +134,7 @@ struct ImagineSection: View {
                     }
                 }
             } else {
-                TextField("Ex. une chambre de 12 m² côté jardin", text: $extensionText)
+                TextField("Ex. une chambre de 12 m², un garage de 20 m², un porche de 4 m²", text: $extensionText)
                 Button("Ajouter l'extension", systemImage: "plus.square.dashed") {
                     if building.addExtension(extensionText) != nil {
                         extensionText = ""; message = nil; onChange()
@@ -129,8 +143,11 @@ struct ImagineSection: View {
                     }
                 }
                 .disabled(extensionText.isEmpty)
+                if building.createdFootprint > 0 {
+                    LabeledContent("Emprise au sol créée", value: String(format: "%.1f m²", building.createdFootprint).replacingOccurrences(of: ".", with: ","))
+                }
                 if building.createdArea > 0 {
-                    LabeledContent("Surface créée", value: String(format: "%.1f m²", building.createdArea).replacingOccurrences(of: ".", with: ","))
+                    LabeledContent("Surface de plancher créée", value: String(format: "%.1f m²", building.createdArea).replacingOccurrences(of: ".", with: ","))
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(Theme.accent) }
             }
@@ -152,7 +169,7 @@ struct DossierView: View {
 
     var body: some View {
         let advice = PermitRules.advice(newHouse: newHouse,
-                                        created: newHouse ? building.totalFloorArea : building.createdArea,
+                                        created: newHouse ? building.totalFloorArea : building.createdForThresholds,
                                         totalAfter: building.totalFloorArea,
                                         urbanZone: urban == 2 ? nil : urban == 0)
         List {
@@ -163,7 +180,7 @@ struct DossierView: View {
                 Picker("Zone urbaine du plan local d'urbanisme ?", selection: $urban) {
                     Text("Oui").tag(0); Text("Non").tag(1); Text("Je ne sais pas").tag(2)
                 }
-                LabeledContent("Surface créée", value: String(format: "%.1f m²", newHouse ? building.totalFloorArea : building.createdArea).replacingOccurrences(of: ".", with: ","))
+                LabeledContent(newHouse ? "Surface de plancher" : "Surface créée (plancher ou emprise, la plus grande)", value: String(format: "%.1f m²", newHouse ? building.totalFloorArea : building.createdForThresholds).replacingOccurrences(of: ".", with: ","))
             }
             Section {
                 Text(advice.kind.label).font(.title3.bold())
@@ -189,7 +206,7 @@ struct DossierView: View {
                 Section {
                     Toggle("J'ai vérifié ce plan (moi ou un professionnel)", isOn: $checked).tint(Theme.accent)
                     if checked, let file {
-                        ShareLink(item: file) { Label("Exporter le plan de masse (SVG au 1/200)", systemImage: "square.and.arrow.up") }
+                        HouseShareButton(title: "Exporter le plan de masse (SVG au 1/200)", file: file)
                     }
                 } footer: {
                     Text("Forge aide à préparer les plans, sans responsabilité sur leur contenu : ils doivent être relus et validés par toi ou un professionnel avant tout dépôt.")

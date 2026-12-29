@@ -76,14 +76,23 @@ public struct HouseProgram: Codable, Sendable, Equatable {
                 rowDepth = max(rowDepth, item.width)
             }
         }
+        b.deduceWalls()
         return b
     }
 }
 
 extension Building {
     /// Surface créée par le projet (m²) : salles marquées « projet ».
+    /// Emprise au sol créée (m²) : salles du projet, murs compris (garage, porche).
+    public var createdFootprint: Double {
+        rooms.filter(\.isProject).reduce(0) { $0 + outer($1).area } / 1_000_000
+    }
+
+    /// Surface qui compte pour les seuils de 5, 20 et 40 m² : la plus grande des deux (service-public F20568).
+    public var createdForThresholds: Double { max(createdArea, createdFootprint) }
+
     public var createdArea: Double {
-        rooms.filter { $0.isProject && $0.height >= 1800 }.reduce(0) { $0 + $1.area } / 1_000_000
+        rooms.filter { $0.isProject && $0.height >= 1800 && $0.usage != .garage }.reduce(0) { $0 + $1.area } / 1_000_000
     }
 
     /// Extension (F-33) : « chambre de 12 m² côté jardin » → une salle accolée à droite de l'existant.
@@ -95,7 +104,8 @@ extension Building {
               let r = Range(m.range(at: 1), in: t),
               let area = Double(t[r].replacingOccurrences(of: ",", with: ".")), area >= 2, area <= 100 else { return nil }
         let names = ["chambre": "Chambre", "bureau": "Bureau", "salle de bain": "Salle de bain", "garage": "Garage",
-                     "cuisine": "Cuisine", "sejour": "Séjour", "veranda": "Véranda", "atelier": "Atelier"]
+                     "cuisine": "Cuisine", "sejour": "Séjour", "veranda": "Véranda", "atelier": "Atelier",
+                     "porche": "Porche", "abri": "Abri de voiture", "carport": "Abri de voiture"]
         let name = names.first { t.contains($0.key) }?.value ?? "Extension"
         let existing = rooms(on: level)
         var lo = Vec2(0, 0), hi = Vec2(0, 0)
@@ -107,7 +117,11 @@ extension Building {
         let length = area * 1e6 / depth
         var room = Room.rectangle(name: name, level: level, x: existing.isEmpty ? 0 : hi.x + wallThickness, y: lo.y, length: length, width: depth)
         room.isProject = true
+        // Garage et porche : emprise au sol, pas de surface de plancher (F-96).
+        if ["Garage", "Porche", "Abri de voiture"].contains(name) { room.usage = .garage }
+        if name == "Porche" || name == "Abri de voiture" { room.height = 2300 }
         rooms.append(room)
+        deduceWalls()
         return room
     }
 }
