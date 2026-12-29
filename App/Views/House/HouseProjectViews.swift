@@ -134,7 +134,7 @@ struct ImagineSection: View {
                     }
                 }
             } else {
-                TextField("Ex. une chambre de 12 m² côté jardin", text: $extensionText)
+                TextField("Ex. une chambre de 12 m², un garage de 20 m², un porche de 4 m²", text: $extensionText)
                 Button("Ajouter l'extension", systemImage: "plus.square.dashed") {
                     if building.addExtension(extensionText) != nil {
                         extensionText = ""; message = nil; onChange()
@@ -143,8 +143,11 @@ struct ImagineSection: View {
                     }
                 }
                 .disabled(extensionText.isEmpty)
+                if building.createdFootprint > 0 {
+                    LabeledContent("Emprise au sol créée", value: String(format: "%.1f m²", building.createdFootprint).replacingOccurrences(of: ".", with: ","))
+                }
                 if building.createdArea > 0 {
-                    LabeledContent("Surface créée", value: String(format: "%.1f m²", building.createdArea).replacingOccurrences(of: ".", with: ","))
+                    LabeledContent("Surface de plancher créée", value: String(format: "%.1f m²", building.createdArea).replacingOccurrences(of: ".", with: ","))
                 }
                 if let message { Text(message).font(.footnote).foregroundStyle(Theme.accent) }
             }
@@ -166,7 +169,7 @@ struct DossierView: View {
 
     var body: some View {
         let advice = PermitRules.advice(newHouse: newHouse,
-                                        created: newHouse ? building.totalFloorArea : building.createdArea,
+                                        created: newHouse ? building.totalFloorArea : building.createdForThresholds,
                                         totalAfter: building.totalFloorArea,
                                         urbanZone: urban == 2 ? nil : urban == 0)
         List {
@@ -177,7 +180,7 @@ struct DossierView: View {
                 Picker("Zone urbaine du plan local d'urbanisme ?", selection: $urban) {
                     Text("Oui").tag(0); Text("Non").tag(1); Text("Je ne sais pas").tag(2)
                 }
-                LabeledContent("Surface créée", value: String(format: "%.1f m²", newHouse ? building.totalFloorArea : building.createdArea).replacingOccurrences(of: ".", with: ","))
+                LabeledContent(newHouse ? "Surface de plancher" : "Surface créée (plancher ou emprise, la plus grande)", value: String(format: "%.1f m²", newHouse ? building.totalFloorArea : building.createdForThresholds).replacingOccurrences(of: ".", with: ","))
             }
             Section {
                 Text(advice.kind.label).font(.title3.bold())

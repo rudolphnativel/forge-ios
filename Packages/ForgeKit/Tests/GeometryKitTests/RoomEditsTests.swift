@@ -57,3 +57,27 @@ struct ModelOpeningsTests {
         #expect(b.openingCuts(r, scale: 100, floor: 1.5).count == 1)
     }
 }
+
+@Suite("Porche ou garage (F-33, F-96)")
+struct AnnexTests {
+    @Test func garageCountsByFootprint() throws {
+        var b = Building(rooms: [.rectangle(name: "Séjour", level: 0, length: 8000, width: 6000)])
+        let added = b.addExtension("garage de 25 m²")
+        let g = try #require(added)
+        #expect(g.usage == .garage && g.isProject)
+        #expect(b.createdArea == 0 && b.createdFootprint > 25)
+        let a = PermitRules.advice(for: WorkQuestions(kind: .extensionOrPorch, protectedSector: false,
+                                                      createdArea: b.createdForThresholds, totalAfter: 48, urbanZone: false))
+        #expect(a.kind == .buildingPermit)
+        #expect(abs(b.surfaces.totalFloorArea / 1e6 - 48) < 0.01)
+    }
+
+    @Test func smallPorchIsDeclaration() throws {
+        var b = Building(rooms: [.rectangle(name: "Séjour", level: 0, length: 8000, width: 6000)])
+        let added = b.addExtension("porche de 4 m²")
+        #expect(added != nil)
+        let a = PermitRules.advice(for: WorkQuestions(kind: .extensionOrPorch, protectedSector: false,
+                                                      createdArea: b.createdForThresholds, totalAfter: 48, urbanZone: false))
+        #expect(a.kind == .declaration)
+    }
+}
