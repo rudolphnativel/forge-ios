@@ -114,6 +114,8 @@ struct LevelScanResult {
 struct RoomScanSheet: View {
     let level: Int
     let buildingID: UUID
+    /// `.rescan` : une seule salle, relevée à nouveau (F-88).
+    var kind: RoomScanRecord.Kind = .level
     /// Chaque salle finie est rendue tout de suite : rien n'est perdu si l'app se ferme (F-98).
     let onRoom: (Room, RoomScanRecord) -> Void
     let onFinish: (RoomScanRecord) -> Void
@@ -146,7 +148,7 @@ struct RoomScanSheet: View {
                         Button("Terminer le niveau") { model.finishLevel() }
                             .buttonStyle(.glass).font(.headline)
                     case .done:
-                        PrimaryButton("Voir ma maison", systemImage: "house") { dismiss() }
+                        PrimaryButton(kind == .rescan ? "Comparer avec l'ancien" : "Voir ma maison", systemImage: kind == .rescan ? "rectangle.split.2x1" : "house") { dismiss() }
                     }
                 }
                 .padding(20)
@@ -163,7 +165,7 @@ struct RoomScanSheet: View {
             }
         }
         .onAppear {
-            model.configure(level: level, buildingID: buildingID, onRoom: onRoom, onFinish: onFinish)
+            model.configure(level: level, kind: kind, buildingID: buildingID, onRoom: onRoom, onFinish: onFinish)
         }
         .interactiveDismissDisabled(model.phase != .scanning || model.roomCount > 0)
     }
@@ -195,13 +197,16 @@ final class LevelScanModel {
     @ObservationIgnored private var captured: [CapturedRoom] = []
     #endif
 
-    func configure(level: Int, buildingID: UUID, onRoom: @escaping (Room, RoomScanRecord) -> Void, onFinish: @escaping (RoomScanRecord) -> Void) {
+    func configure(level: Int, kind: RoomScanRecord.Kind = .level, buildingID: UUID, onRoom: @escaping (Room, RoomScanRecord) -> Void, onFinish: @escaping (RoomScanRecord) -> Void) {
         guard record == nil else { return }
         self.level = level
         self.buildingID = buildingID
         self.onRoom = onRoom
         self.onFinish = onFinish
-        record = RoomScanRecord(level: level, kind: .level)
+        record = RoomScanRecord(level: level, kind: kind)
+        if kind == .rescan {
+            message = "Entre par une porte que tu connais, puis fais le tour de la salle. Touche « Salle finie »."
+        }
         ForgeLog.write("Maison : relevé du niveau \(level) commencé")
         heatObserver = NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification,
                                                               object: nil, queue: .main) { [weak self] _ in
@@ -276,6 +281,16 @@ final class LevelScanModel {
             roomCount += 1
             onRoom?(converted, r)
             ForgeLog.write("Maison : salle \(roomCount) relevée (\(converted.outlineSource?.rawValue ?? "?"), \(converted.openings.count) ouvertures, \(converted.fixtures?.count ?? 0) éléments)")
+            if r.kind == .rescan {
+                // Une seule salle : on s'arrête là, la comparaison se fait dans la maison.
+                requestPauseAR?()
+                r.state = .finished
+                record = r
+                onFinish?(r)
+                message = "Salle relevée à nouveau."
+                phase = .done
+                return
+            }
             message = "\(converted.name) relevée. Passe à la salle suivante par une porte, ou termine le niveau."
             phase = .between
         } else if roomCount == 0 {

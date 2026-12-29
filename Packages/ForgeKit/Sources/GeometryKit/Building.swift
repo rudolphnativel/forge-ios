@@ -154,6 +154,10 @@ public struct Building: Codable, Sendable, Equatable {
     public var city: String?
     /// Relevés bruts d'Apple gardés pour la 3D (F-87).
     public var scanRecords: [RoomScanRecord]?
+    /// Salles supprimées (corbeille de 30 jours, F-88) : lire par `trash`.
+    var trashed: [TrashedRoom]?
+    /// Façades photographiées (F-94).
+    public var facades: [Facade]?
 
     public init(name: String = "Ma maison", rooms: [Room] = [], wallThickness: Double = 200, measured: [String: Double] = [:]) {
         self.name = name; self.rooms = rooms; self.wallThickness = wallThickness; self.measured = measured

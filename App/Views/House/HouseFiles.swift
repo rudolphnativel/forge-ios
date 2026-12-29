@@ -26,6 +26,13 @@ enum HouseFiles {
         folder(for: record, in: buildingID).appending(path: file)
     }
 
+    /// Fichier rangé directement dans le dossier de la maison (`Facades/…`), dossiers créés au besoin.
+    static func file(_ path: String, in buildingID: UUID) -> URL {
+        let url = folder(for: buildingID).appending(path: path)
+        create(url.deletingLastPathComponent())
+        return url
+    }
+
     /// Écrit un fichier protégé (illisible tant que l'iPhone est verrouillé).
     static func write(_ data: Data, to url: URL) throws {
         try data.write(to: url, options: [.atomic, .completeFileProtection])

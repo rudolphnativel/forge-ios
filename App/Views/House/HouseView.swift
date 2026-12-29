@@ -19,6 +19,12 @@ struct HouseView: View {
     /// Décalage posé sur un relevé qui n'est pas dans le repère des salles déjà là (à replacer à la main).
     @State private var recordOffsets: [UUID: Vec2] = [:]
     @State private var preview3D: URL?
+    /// Salle relevée à nouveau (F-88) : l'ancienne, puis la nouvelle à comparer.
+    @State private var rescanTarget: Room?
+    @State private var rescanned: (old: Room, new: Room)?
+    @State private var showCompare = false
+    /// Dernière salle supprimée : « Annuler » pendant 10 s.
+    @State private var lastDeleted: TrashedRoom?
     @AppStorage("conseilsMaisonVus") private var tipsSeen = false
 
     var body: some View {
@@ -49,7 +55,10 @@ struct HouseView: View {
                 }
                 .pickerStyle(.menu)
                 ForEach(building.rooms(on: level)) { room in
-                    HStack {
+                    NavigationLink {
+                        RoomDetailView(building: $building, roomID: room.id, onChange: save,
+                                       onRescan: { rescanTarget = $0 }, onDelete: { delete($0) })
+                    } label: {
                         VStack(alignment: .leading) {
                             Text(room.name).font(.headline)
                             Text("\(area(room.area)) · hauteur \(Measure.mm(room.height))").font(.footnote).foregroundStyle(.secondary)
@@ -58,10 +67,9 @@ struct HouseView: View {
                                     .font(.caption).foregroundStyle(Theme.accent)
                             }
                         }
-                        Spacer()
                     }
                     .swipeActions {
-                        Button("Supprimer", role: .destructive) { building.rooms.removeAll { $0.id == room.id }; save() }
+                        Button("Supprimer", role: .destructive) { delete(room) }
                         Button("Renommer") { newName = room.name; renaming = room }.tint(Theme.accent)
                     }
                 }
@@ -82,8 +90,9 @@ struct HouseView: View {
             } header: {
                 Text("Salles")
             } footer: {
-                Text("Relève toutes les salles du niveau d'une traite : passe de l'une à l'autre par les portes, chacune reste à sa place. Glisse une salle vers la gauche pour la renommer ou la supprimer.")
+                Text("Relève toutes les salles du niveau d'une traite : passe de l'une à l'autre par les portes, chacune reste à sa place. Touche une salle pour voir ses murs, la relever à nouveau ou la supprimer.")
             }
+            FacadeSection(building: $building, houseID: houseID, onChange: save)
             ImagineSection(building: $building, onChange: save)
             TerrainSection(building: $building, onChange: save)
             if !building.rooms.isEmpty {
@@ -119,6 +128,47 @@ struct HouseView: View {
             }, onFinish: { record in
                 keep(record)
             })
+        }
+        .fullScreenCover(item: $rescanTarget, onDismiss: {
+            if rescanned != nil { showCompare = true }
+        }) { old in
+            RoomScanSheet(level: old.level, buildingID: houseID, kind: .rescan, onRoom: { new, record in
+                var aligned = new.aligned(onto: old)
+                aligned.scanRecordID = record.id
+                rescanned = (old, aligned)
+            }, onFinish: { record in
+                keep(record)
+            })
+        }
+        .sheet(isPresented: $showCompare, onDismiss: { rescanned = nil }) {
+            if let pair = rescanned {
+                RoomCompareSheet(old: pair.old, new: pair.new,
+                                 comparison: RoomComparison(old: pair.old, new: pair.new, measured: building.measured)) {
+                    building.replaceRoom(pair.old.id, with: pair.new)
+                    save()
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if let gone = lastDeleted {
+                HStack {
+                    Text("\(gone.room.name) supprimée")
+                    Spacer()
+                    Button("Annuler") {
+                        building.restoreRoom(gone.id)
+                        lastDeleted = nil
+                        save()
+                    }
+                    .font(.headline).foregroundStyle(Theme.accent)
+                }
+                .padding(16)
+                .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                .padding(.horizontal, 16)
+                .task(id: gone.id) {
+                    try? await Task.sleep(for: .seconds(10))
+                    if lastDeleted?.id == gone.id { lastDeleted = nil }
+                }
+            }
         }
         .quickLookPreview($preview3D)
         .sheet(isPresented: $showModel) { HouseModelSheet(building: building) }
@@ -195,6 +245,7 @@ struct HouseView: View {
         if let id = projectID, let p = context.model(for: id) as? Project {
             project = p
             building = p.building ?? Building()
+            building.purgeTrash()
             if building.existingID == nil {
                 // Ancienne maison : on lui donne son identifiant une fois pour toutes.
                 _ = building.id
@@ -246,6 +297,12 @@ struct HouseView: View {
         building.rooms.append(r)
         building.deduceWalls()
         keep(record)
+    }
+
+    /// Supprime une salle (corbeille de 30 jours) et propose « Annuler » 10 s.
+    private func delete(_ room: Room) {
+        lastDeleted = building.deleteRoom(room.id)
+        save()
     }
 
     /// Garde la fiche du relevé brut (fichiers, état) dans la maison.
