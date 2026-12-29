@@ -1,3 +1,23 @@
+# Tests sur l'iPhone, v0.022.00 « le scan qui dit vrai » (29/12/2026)
+
+**Si tu n'en fais qu'un : le 6** (c'est lui qui permet de régler tout le reste sans toi).
+
+1. **Version** : Réglages, en bas. Tu lis « v0.022.00 ».
+2. **Boîte d'un toucher** : Copier → Scan libre, touche une tasse posée sur une feuille. Une boîte orangée l'entoure, et le bandeau donne sa taille en mm, à 1 cm près de la vraie. Il n'y a plus de curseur de taille.
+3. **Table sombre** : pose la tasse sur une surface noire brillante et touche-la. L'app te demande de glisser une feuille dessous (ou dit qu'elle voit mal l'objet).
+4. **« Terminer » honnête** : fais dix photos d'un seul côté, puis touche « Terminer ». Une fenêtre liste ce qui manque, avec « Continuer le tour » et « Terminer quand même ».
+5. **Rien de perdu** : pendant le tour, verrouille l'iPhone puis reviens. « Reprendre le tour » est là, et le compteur de photos n'a pas bougé. Si un calcul rate, « Relancer le calcul » repart sans rouvrir la caméra.
+6. **Garder cet essai** : avant de toucher l'objet, active « Garder cet essai ». Fais un tour complet de la tasse, puis termine. Ouvre Fichiers › Sur mon iPhone › Forge › Essais : le dossier de l'essai est là. Copie-le dans Documents sur ton Mac. Refais pareil avec le bol talqué sur une feuille de journal, puis avec le bol nu.
+7. **Réglages › Scans** : tu vois la place prise par les scans et les essais, et « Tout nettoyer ».
+
+# Tests sur l'iPhone, v0.020.00 et v0.021.00 (scan Copier, nuit du 29/12/2026)
+
+1. **Version** : Réglages, en bas. Tu lis « v0.021.00 ».
+2. **Note du scan** : après un scan libre, l'écran de fin affiche « Note du scan : … / 100 » et ce qui manque (« Le dessus et l'intérieur n'ont pas été vus »…).
+3. **Repli LiDAR** : si le recalcul des photos échoue (bol non talqué, par exemple), l'app rend quand même une pièce, avec la phrase « le modèle vient du LiDAR seul ».
+4. **Retirer la table** : dans Copier, « Nettoyer le scan » → « Retirer la table ». Si un bout de table est resté sous l'objet, il disparaît et le dessous est refermé à plat ; « Annuler » revient en arrière.
+5. **Pièce ronde** : avec le bol, le bouton « Pièce ronde » apparaît. Laisse « Creuse » coché, règle l'épaisseur mesurée au bord du bol (environ 1 mm), touche « Pièce ronde » : un bol parfaitement régulier, à la taille du vrai, creux, s'affiche. Exporte-le et ouvre-le dans ton logiciel d'impression.
+
 # Tests sur l'iPhone, v0.018.00 et v0.019.00 (scan Copier, 28/12/2026 soir)
 
 1. **Version** : Réglages, en bas. Tu lis « v0.019.00 ».

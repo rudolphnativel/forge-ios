@@ -57,6 +57,12 @@ struct ImportModelView: View {
     @State private var isFitting = false
     @State private var showCorrection = false
     @State private var measuredLength: Double?
+    // Nettoyage du scan : table retirée, pièce ronde refaite.
+    @State private var beforeCleanup: (mesh: Mesh, colors: [RGB]?)?
+    @State private var roundAnalysis: RoundPart.Analysis?
+    @State private var roundHollow = true
+    @State private var roundWall = 2.0
+    @State private var cleanupNote: String?
 
     /// Fixation posée au doigt sur la surface (repère de la pièce finale, mm).
     struct PlacedFixture: Equatable {
@@ -178,6 +184,7 @@ struct ImportModelView: View {
                             Stepper("Filaments : \(filaments)", value: $filaments, in: 2...8)
                         }
                     }
+                    cleanupSection
                     if LiDAR.isAvailable {
                         openingSection
                     }
@@ -280,6 +287,76 @@ struct ImportModelView: View {
     static let types: [UTType] = ModelImport.supportedExtensions.compactMap { UTType(filenameExtension: $0) }
 
     /// Calage sur l'emplacement vide : bouton, puis écart mesuré et proposition d'échelle.
+    /// Nettoyer le scan : retirer la table restée dessous, refaire une pièce ronde parfaitement régulière.
+    @ViewBuilder private var cleanupSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Nettoyer le scan").font(.subheadline.bold())
+            HStack(spacing: 10) {
+                GlassButton("Retirer la table", systemImage: "rectangle.portrait.bottomhalf.inset.filled") { removeTable() }
+                if beforeCleanup != nil {
+                    GlassButton("Annuler", systemImage: "arrow.uturn.backward") { undoCleanup() }
+                }
+            }
+            if let round = roundAnalysis, round.isRound {
+                Toggle("Creuse, ouverte en haut (bol, pot)", isOn: $roundHollow).tint(Theme.accent)
+                if roundHollow {
+                    MillimeterSlider("Épaisseur de paroi (mesurée au bord)", value: $roundWall, in: 0.8...6, step: 0.2)
+                }
+                PrimaryButton("Pièce ronde", systemImage: "circle.circle") { makeRound(round) }
+                Text("L'objet est rond : Forge peut le refaire parfaitement régulier, à partir de son profil.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let cleanupNote {
+                Text(cleanupNote).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .task(id: original?.vertices.count) {
+            guard let m = original else { roundAnalysis = nil; return }
+            roundAnalysis = await Task.detached(priority: .userInitiated) { RoundPart.analyze(m) }.value
+        }
+    }
+
+    private func removeTable() {
+        guard let m = original else { return }
+        guard let cleaned = ScanCleanup.removingTable(from: m) else {
+            cleanupNote = "Pas de table trouvée sous l'objet : rien à retirer."
+            return
+        }
+        if beforeCleanup == nil { beforeCleanup = (m, originalColors) }
+        withAnimation(Theme.spring) {
+            original = cleaned
+            originalColors = nil
+            multicolor = false
+        }
+        cleanupNote = "Table retirée, dessous refermé à plat."
+        saved = false
+    }
+
+    private func makeRound(_ a: RoundPart.Analysis) {
+        guard let m = original else { return }
+        if beforeCleanup == nil { beforeCleanup = (m, originalColors) }
+        withAnimation(Theme.spring) {
+            original = RoundPart.rebuild(a, wall: roundHollow ? roundWall : nil)
+            originalColors = nil
+            multicolor = false
+        }
+        cleanupNote = roundHollow
+            ? "Pièce ronde refaite, creuse, paroi de \(Measure.mm(roundWall, decimals: 1))."
+            : "Pièce ronde refaite, pleine."
+        saved = false
+    }
+
+    private func undoCleanup() {
+        guard let before = beforeCleanup else { return }
+        withAnimation(Theme.spring) {
+            original = before.mesh
+            originalColors = before.colors
+        }
+        beforeCleanup = nil
+        cleanupNote = nil
+        saved = false
+    }
+
     @ViewBuilder private var openingSection: some View {
         if isFitting {
             Label("Calage sur l'emplacement…", systemImage: "scope").foregroundStyle(Theme.accent)
@@ -392,6 +469,8 @@ struct ImportModelView: View {
             }
             multicolor = false
             fileName = url.deletingPathExtension().lastPathComponent
+            beforeCleanup = nil
+            cleanupNote = nil
             saved = false
         } catch {
             self.error = error.localizedDescription
