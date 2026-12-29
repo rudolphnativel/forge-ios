@@ -9,6 +9,20 @@
 5. **Bol talqué sur une feuille de journal** : « Je la vois bien ». Réponds « Creuse » à « Ta pièce est… ». Après le passage au-dessus, le creux du bol apparaît dans le filet.
 6. **Laser seul** : si le recalcul des photos rate, la pièce rendue est le filet (la pièce seule, déjà sans table) ; l'écran de fin donne « Surface vue par le laser : … % ».
 
+# Tests sur l'iPhone, v0.026 : le bord du trou proposé (F-81, 29/12/2026)
+
+**Si tu n'en fais qu'un : le 1.**
+
+1. **Trou rond, sans toucher le bord** : Combler, vise un trou rond d'environ 30 mm dans une plaque claire et mate, de face, à 25 cm, la croix au milieu du trou. Un trait orange fait le tour et tu lis « Rond, environ 30 mm ». Touche « Garder ce bord », puis « Créer la pièce ».
+2. **Autres formes** : même essai avec un trou allongé, puis un rectangle. La forme et la taille annoncées sont bonnes à 3 mm près.
+3. **Tirer un point** : après « Garder ce bord », tire un point orange. Une loupe s'ouvre au-dessus du doigt ; son cercle passe à l'orange quand le point se pose sur l'arête. « Annuler » remet le point en place.
+4. **Point par point** : sans garder le contour proposé, touche le bord toi-même, un peu à côté. Chaque point se pose sur l'arête.
+5. **Pas de faux trou** : vise une table vide, puis le bord d'une table. Rien n'est proposé.
+6. **Étiquette** : dans l'atelier, la pièce affiche « Forme seulement » tant que tu n'as pas entré une cote.
+7. **Écran** : la ligne « LiDAR oui · suivi normal… » a disparu. Elle reste dans Fichiers › Forge › Journal.
+
+Si le trait est décalé, dis-moi de combien, et s'il est trop grand ou trop petit : c'est un seul réglage.
+
 # Tests sur l'iPhone, v0.022.00 « le scan qui dit vrai » (29/12/2026)
 
 **Si tu n'en fais qu'un : le 6** (c'est lui qui permet de régler tout le reste sans toi).

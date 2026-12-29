@@ -21,22 +21,21 @@ public enum LiDAR {
 
 /// Session de scan : maillage LiDAR en direct, relevé des points touchés à l'écran.
 ///
-/// Mode Combler : l'utilisateur fait le tour du bord du trou en touchant l'écran ;
-/// chaque toucher donne un point 3D sur la surface (en millimètres, repère du monde AR).
+/// Mode Combler : le bord du trou visé est proposé tout seul (voir EdgeAssist.swift) ; sinon
+/// l'utilisateur en fait le tour en touchant l'écran, et chaque toucher donne un point 3D
+/// sur la surface (en millimètres, repère du monde AR).
 @MainActor
 @Observable
 public final class EdgeScanner {
     /// Points relevés sur le bord, dans l'ordre (mm).
-    public private(set) var edgePoints: [Vec3] = []
+    public internal(set) var edgePoints: [Vec3] = []
     /// Position de la caméra au dernier toucher (mm) : sert à orienter le plan du trou.
-    public private(set) var viewerPosition: Vec3?
+    public internal(set) var viewerPosition: Vec3?
     /// Couverture estimée du maillage, de 0 à 1.
     public private(set) var coverage: Double = 0
     /// Message court affiché à l'utilisateur.
     public private(set) var hint: String = "Vise la zone à réparer, à 20 ou 30 cm"
     public private(set) var isRunning = false
-    /// Ligne d'état technique (LiDAR, suivi, faces) : aide à comprendre un blocage.
-    public private(set) var status: String = "démarrage…"
     /// Mode mesure : deux touchers donnent une distance au lieu de points de bord.
     public private(set) var isMeasuring = false
 
@@ -52,11 +51,27 @@ public final class EdgeScanner {
     }
     @ObservationIgnored private var measureMarkers: [AnchorEntity] = []
 
+    /// Bord proposé, points aimantés et points à tirer (F-81). À activer par l'écran qui sait les montrer.
+    public var assistsEdge = false
+    /// Contour trouvé tout seul, pas encore gardé.
+    var proposal: HoleProposal?
+    /// Contour proposé que l'utilisateur a gardé ; `edgePoints` en montre les points à tirer.
+    var accepted: HoleProposal?
+    /// Loupe à montrer pendant qu'on tire un point.
+    public internal(set) var loupe: EdgeLoupe?
+    @ObservationIgnored var acceptedHistory: [HoleProposal] = []
+    @ObservationIgnored var filter = ProposalFilter()
+    @ObservationIgnored var isSearching = false
+    @ObservationIgnored var dragged: Int?
+    @ObservationIgnored var lastDrag: Double = 0
+    @ObservationIgnored var outlineAnchor: AnchorEntity?
+    @ObservationIgnored var outlineEntity: ModelEntity?
+
     /// Nombre de faces de maillage jugé suffisant pour une petite zone.
     public var targetFaceCount = 1_500
 
     @ObservationIgnored weak var arView: ARView?
-    @ObservationIgnored private var markers: [AnchorEntity] = []
+    @ObservationIgnored var markers: [AnchorEntity] = []
     @ObservationIgnored private var watcher: SessionWatcher?
     /// Erreur ou interruption signalée par ARKit (caméra prise par une autre app, etc.).
     @ObservationIgnored private var sessionProblem: String?
@@ -102,11 +117,18 @@ public final class EdgeScanner {
         isRunning = false
     }
 
+    /// L'état technique va dans le journal, pas à l'écran ; une ligne seulement quand il change.
+    private func log(_ summary: String) {
+        guard summary != lastLoggedStatus else { return }
+        lastLoggedStatus = summary
+        ForgeLog.write("Combler : \(summary)")
+    }
+
     /// À appeler régulièrement (deux fois par seconde) pour mettre à jour la couverture et l'aide.
     public func refresh() {
-        guard let view = arView else { status = "caméra non reliée"; return }
+        guard let view = arView else { return }
         guard let frame = view.session.currentFrame else {
-            status = "LiDAR \(LiDAR.isAvailable ? "oui" : "non") · aucune image reçue"
+            log("LiDAR \(LiDAR.isAvailable ? "oui" : "non") · aucune image reçue")
             if isRunning == false { start() }
             return
         }
@@ -118,13 +140,9 @@ public final class EdgeScanner {
         case .limited: tracking = "suivi limité"
         case .notAvailable: tracking = "suivi absent"
         }
-        status = "LiDAR \(LiDAR.isAvailable ? "oui" : "non") · \(tracking) · \(meshAnchors.count) zones · \(faces) faces · \(edgePoints.count) points"
         let depth = frame.sceneDepth != nil || frame.smoothedSceneDepth != nil ? "profondeur oui" : "profondeur non"
         let summary = "\(tracking) · \(depth) · \(meshAnchors.count) zones · \(faces / 1000 * 1000)+ faces · \(edgePoints.count) points"
-        if summary != lastLoggedStatus {
-            lastLoggedStatus = summary
-            ForgeLog.write("Combler : \(summary)")
-        }
+        log(summary)
         if let problem = sessionProblem {
             hint = problem
             return
@@ -136,7 +154,14 @@ public final class EdgeScanner {
         case .limited: hint = "Balaye doucement la zone"
         case .notAvailable: hint = "Initialisation de la caméra…"
         case .normal:
-            if faces == 0 {
+            searchHole()
+            if accepted != nil {
+                hint = "Le trait suit le bord ? Sinon, tire un point"
+            } else if proposal != nil {
+                hint = "Bord trouvé. Garde-le, ou touche le bord toi-même"
+            } else if assistsEdge, faces > 0, edgePoints.isEmpty {
+                hint = "Vise le trou de face, ou touche son bord point par point"
+            } else if faces == 0 {
                 hint = "Balaye doucement la zone : un maillage coloré doit apparaître"
             } else if edgePoints.isEmpty {
                 hint = "Touche le bord du trou, point par point"
@@ -151,16 +176,10 @@ public final class EdgeScanner {
     // MARK: Relevé des points
 
     /// Point 3D (mètres, repère du monde) sous un point de l'écran, lu dans la carte de profondeur LiDAR.
-    private func depthPoint(at screenPoint: CGPoint, in view: ARView) -> SIMD3<Float>? {
+    func depthPoint(at screenPoint: CGPoint, in view: ARView) -> SIMD3<Float>? {
         guard let frame = view.session.currentFrame,
               let depth = (frame.smoothedSceneDepth ?? frame.sceneDepth)?.depthMap,
-              view.bounds.width > 0, view.bounds.height > 0 else { return nil }
-        let orientation = view.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait
-        // Écran (normalisé) → image de la caméra (normalisée).
-        let toView = frame.displayTransform(for: orientation, viewportSize: view.bounds.size)
-        let normalized = CGPoint(x: screenPoint.x / view.bounds.width, y: screenPoint.y / view.bounds.height)
-        let image = normalized.applying(toView.inverted())
-        guard (0...1).contains(image.x), (0...1).contains(image.y) else { return nil }
+              let image = imagePoint(for: screenPoint, in: view, frame: frame) else { return nil }
 
         CVPixelBufferLockBaseAddress(depth, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(depth, .readOnly) }
@@ -188,9 +207,14 @@ public final class EdgeScanner {
     public func addPoint(at screenPoint: CGPoint) -> Bool {
         guard let view = arView else { return false }
         ForgeLog.write("Combler : toucher reçu")
+        // Contour déjà gardé : on tire ses points, on n'en ajoute pas.
+        if accepted != nil, !isMeasuring { return false }
         var world: SIMD3<Float>?
+        // 0. L'arête du trou, si le doigt est à moins de 1 cm.
+        if assistsEdge, !isMeasuring, let edge = snappedPoint(at: screenPoint) {
+            world = Self.meters(edge)
         // 1. Le maillage LiDAR (le plus fidèle à la forme réelle).
-        if let hit = view.hitTest(screenPoint, query: .nearest, mask: .sceneUnderstanding).first {
+        } else if let hit = view.hitTest(screenPoint, query: .nearest, mask: .sceneUnderstanding).first {
             world = hit.position
         // 2. Sinon, la carte de profondeur LiDAR sous le doigt (marche même sans maillage).
         } else if let p = depthPoint(at: screenPoint, in: view) {
@@ -213,11 +237,22 @@ public final class EdgeScanner {
         edgePoints.append(Self.millimeters(p))
         let cam = view.cameraTransform.translation
         viewerPosition = Self.millimeters(cam)
-        markers.append(addMarker(at: p, in: view, color: UIColor(red: 0.95, green: 0.42, blue: 0.11, alpha: 1)))
+        markers.append(addMarker(at: p, in: view, color: Self.orange))
+        if proposal != nil { proposal = nil; drawOutline(nil) }
         return true
     }
 
     public func undoLastPoint() {
+        if accepted != nil {
+            // Contour gardé : on annule le dernier point tiré, puis le contour lui-même.
+            if let previous = acceptedHistory.popLast() {
+                accepted = previous
+                syncAccepted()
+            } else {
+                clearPoints()
+            }
+            return
+        }
         guard !edgePoints.isEmpty else { return }
         edgePoints.removeLast()
         if let m = markers.popLast() { arView?.scene.removeAnchor(m) }
@@ -227,11 +262,19 @@ public final class EdgeScanner {
         edgePoints.removeAll()
         for m in markers { arView?.scene.removeAnchor(m) }
         markers.removeAll()
+        accepted = nil
+        acceptedHistory = []
+        proposal = nil
+        filter = ProposalFilter()
+        drawOutline(nil)
     }
 
     /// Contour du trou à partir des points relevés.
     public func holeOutline() -> HoleOutline? {
-        HoleOutline.fromEdgePoints(edgePoints, viewer: viewerPosition)
+        if let p = accepted {
+            return HoleOutline(plane: p.plane, contour: p.contour.counterClockwise, planarityError: p.uncertainty)
+        }
+        return HoleOutline.fromEdgePoints(edgePoints, viewer: viewerPosition)
     }
 
     public func clearMeasure() {
@@ -240,9 +283,11 @@ public final class EdgeScanner {
         measureMarkers.removeAll()
     }
 
-    private func addMarker(at p: SIMD3<Float>, in view: ARView, color: UIColor) -> AnchorEntity {
+    func addMarker(at p: SIMD3<Float>, in view: ARView, color: UIColor) -> AnchorEntity {
         let anchor = AnchorEntity(world: p)
-        let sphere = ModelEntity(mesh: .generateSphere(radius: 0.004), materials: [SimpleMaterial(color: color, isMetallic: false)])
+        let sphere = assistsEdge
+            ? ModelEntity(mesh: .generateSphere(radius: 0.0025), materials: [Self.overlayMaterial(color)])
+            : ModelEntity(mesh: .generateSphere(radius: 0.004), materials: [SimpleMaterial(color: color, isMetallic: false)])
         anchor.addChild(sphere)
         view.scene.addAnchor(anchor)
         return anchor
@@ -350,6 +395,9 @@ public struct ScanARView: UIViewRepresentable {
         view.renderOptions.insert(.disableMotionBlur)
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         view.addGestureRecognizer(tap)
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
         scanner.attach(view)
         return view
     }
@@ -375,6 +423,21 @@ public struct ScanARView: UIViewRepresentable {
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             guard let view = gesture.view else { return }
             onTap(scanner.addPoint(at: gesture.location(in: view)))
+        }
+
+        @objc func handlePan(_ gesture: UIPanGestureRecognizer) {
+            guard let view = gesture.view else { return }
+            let finger = gesture.location(in: view)
+            switch gesture.state {
+            case .began:
+                // Le geste démarre après quelques points de mouvement : on repart de l'endroit touché.
+                let moved = gesture.translation(in: view)
+                if scanner.beginDrag(at: CGPoint(x: finger.x - moved.x, y: finger.y - moved.y)) { scanner.drag(to: finger) }
+            case .changed: scanner.drag(to: finger)
+            case .ended: scanner.endDrag(at: finger)
+            case .cancelled, .failed: scanner.endDrag(at: nil)
+            default: break
+            }
         }
     }
 }

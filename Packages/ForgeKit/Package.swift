@@ -18,5 +18,6 @@ let package = Package(
         .target(name: "DesignSystem"),
         .testTarget(name: "GeometryKitTests", dependencies: ["GeometryKit"]),
         .testTarget(name: "AIKitTests", dependencies: ["AIKit", "GeometryKit"]),
+        .testTarget(name: "ScanKitTests", dependencies: ["ScanKit", "GeometryKit"]),
     ]
 )
