@@ -132,10 +132,10 @@ public struct DepthFusion: Sendable {
     /// Surface de la pièce et, pour chaque triangle, le nombre d'angles sous lesquels il a été vu.
     public func surfaceWithViews() -> (mesh: Mesh, views: [Int]) {
         let mesh = surface()
-        let views = mesh.triangles.map { t in
-            views(at: (mesh.vertices[t.a] + mesh.vertices[t.b] + mesh.vertices[t.c]) / 3)
+        let counts = mesh.triangles.map { t in
+            self.views(at: (mesh.vertices[t.a] + mesh.vertices[t.b] + mesh.vertices[t.c]) / 3)
         }
-        return (mesh, views)
+        return (mesh, counts)
     }
 
     /// Ce que le scan a vu de la surface de la pièce.
