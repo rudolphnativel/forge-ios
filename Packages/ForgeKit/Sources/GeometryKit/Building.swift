@@ -5,7 +5,7 @@ import Foundation
 
 /// Porte ou fenêtre posée sur un mur d'une salle.
 public struct Opening: Codable, Sendable, Equatable {
-    public enum Kind: String, Codable, Sendable { case door, window }
+    public enum Kind: String, Codable, Sendable { case door, window, passage }
     public var kind: Kind
     /// Numéro du mur : arête `wall` → `wall + 1` du contour de la salle.
     public var wall: Int
@@ -15,9 +15,19 @@ public struct Opening: Codable, Sendable, Equatable {
     public var height: Double
     /// Hauteur d'allège (0 pour une porte).
     public var sill: Double
+    /// Profondeur d'embrasure (mm), si elle est connue.
+    public var reveal: Double?
+    /// Ajoutée à la main (fenêtre oubliée par le relevé).
+    public var addedByHand: Bool?
 
-    public init(kind: Kind, wall: Int, offset: Double, width: Double, height: Double, sill: Double = 0) {
+    public init(kind: Kind, wall: Int, offset: Double, width: Double, height: Double, sill: Double = 0,
+                reveal: Double? = nil, addedByHand: Bool = false) {
         self.kind = kind; self.wall = wall; self.offset = offset; self.width = width; self.height = height; self.sill = sill
+        self.reveal = reveal; self.addedByHand = addedByHand ? true : nil
+    }
+
+    public var label: String {
+        switch kind { case .door: "porte"; case .window: "fenêtre"; case .passage: "passage" }
     }
 }
 
@@ -36,6 +46,36 @@ public struct Room: Codable, Sendable, Identifiable, Equatable {
         get { project ?? false }
         set { project = newValue }
     }
+
+    /// Usage de la salle : un garage ne compte pas dans la surface de plancher.
+    public enum Usage: String, Codable, Sendable, CaseIterable {
+        case habitable, garage, atticSpace, other
+        public var label: String {
+            switch self {
+            case .habitable: "Pièce de vie"
+            case .garage: "Garage"
+            case .atticSpace: "Combles"
+            case .other: "Autre"
+            }
+        }
+    }
+
+    /// D'où vient le contour : sol relevé, chaîne de murs, enveloppe (anciens relevés), saisie.
+    public enum OutlineSource: String, Codable, Sendable { case floorPolygon, wallChain, convexHull, manual, legacy }
+
+    /// Un mur par côté du contour (`walls[i]` = côté i → i + 1). `nil` pour les anciens relevés.
+    public var walls: [Wall]?
+    public var fixtures: [Fixture]?
+    private var usageValue: Usage?
+    public var usage: Usage {
+        get { usageValue ?? .habitable }
+        set { usageValue = newValue }
+    }
+    public var outlineSource: OutlineSource?
+    /// Relevé brut d'où vient la salle (RoomScanRecord).
+    public var scanRecordID: UUID?
+    /// Salle d'un ancien relevé, posée à la main : à revoir.
+    public var needsReview: Bool?
 
     public init(id: UUID = UUID(), name: String, level: Int, outline: Contour, height: Double = 2500, openings: [Opening] = []) {
         self.id = id; self.name = name; self.level = level; self.outline = outline.counterClockwise; self.height = height; self.openings = openings
@@ -100,9 +140,24 @@ public struct Building: Codable, Sendable, Equatable {
     public var north: Double?
     /// Parcelle cadastrale, si l'adresse a été cherchée (F-53).
     public var parcel: Parcel?
+    /// Identifiant du bâtiment (dossier de ses fichiers) ; créé à la première lecture.
+    private var identifier: UUID?
+    public var id: UUID {
+        mutating get {
+            if let identifier { return identifier }
+            let new = UUID(); identifier = new; return new
+        }
+    }
+    /// Identifiant déjà attribué, sans en créer.
+    public var existingID: UUID? { identifier }
+    /// Commune de la maison (jamais la rue dans « Mes projets »).
+    public var city: String?
+    /// Relevés bruts d'Apple gardés pour la 3D (F-87).
+    public var scanRecords: [RoomScanRecord]?
 
     public init(name: String = "Ma maison", rooms: [Room] = [], wallThickness: Double = 200, measured: [String: Double] = [:]) {
         self.name = name; self.rooms = rooms; self.wallThickness = wallThickness; self.measured = measured
+        self.identifier = UUID()
     }
 
     public var levels: [Int] { Array(Set(rooms.map(\.level))).sorted() }
@@ -110,9 +165,10 @@ public struct Building: Codable, Sendable, Equatable {
 
     public static func levelName(_ level: Int) -> String {
         switch level {
-        case ..<0: "Sous-sol"
+        case ..<0: "Cave"
         case 0: "Rez-de-chaussée"
         case 1: "1er étage"
+        case 3: "Combles"
         default: "\(level)e étage"
         }
     }
@@ -191,10 +247,10 @@ public struct Building: Codable, Sendable, Equatable {
     /// Surface de plancher d'un niveau (m²), simplifiée : salles d'au moins 1,80 m de haut,
     /// surface intérieure. Règle de calcul à faire vérifier avant tout dossier.
     public func floorArea(level: Int) -> Double {
-        rooms(on: level).filter { $0.height >= 1800 }.reduce(0) { $0 + $1.area } / 1_000_000
+        surfaces.floorArea(level: level) / 1_000_000
     }
 
-    public var totalFloorArea: Double { levels.reduce(0) { $0 + floorArea(level: $1) } }
+    public var totalFloorArea: Double { surfaces.totalFloorArea / 1_000_000 }
     public var areaStatus: AreaStatus { .of(squareMeters: totalFloorArea) }
 
     // MARK: Plan coté (F-31)
@@ -203,9 +259,8 @@ public struct Building: Codable, Sendable, Equatable {
     /// de papier (un mur de 4,25 m fait 42,5 mm au 1/100).
     public func planSVG(level: Int, scale: Double = 100) -> String {
         let rs = rooms(on: level)
-        let t = wallThickness
         var lo = Vec2(.infinity, .infinity), hi = Vec2(-.infinity, -.infinity)
-        for r in rs { let b = r.outline.offset(by: t).bounds; lo = Vec2(min(lo.x, b.min.x), min(lo.y, b.min.y)); hi = Vec2(max(hi.x, b.max.x), max(hi.y, b.max.y)) }
+        for r in rs { let b = outer(r).bounds; lo = Vec2(min(lo.x, b.min.x), min(lo.y, b.min.y)); hi = Vec2(max(hi.x, b.max.x), max(hi.y, b.max.y)) }
         guard lo.x.isFinite else { return "<svg xmlns=\"http://www.w3.org/2000/svg\"/>" }
         let margin = 15.0
         let w = (hi.x - lo.x) / scale + 2 * margin, h = (hi.y - lo.y) / scale + 2 * margin + 10
@@ -220,22 +275,24 @@ public struct Building: Codable, Sendable, Equatable {
         for r in rs {
             // Mur : bande entre le contour intérieur et le contour décalé de l'épaisseur.
             if r.isProject { svg += "<path d=\"\(path(r.outline))\" fill=\"#ffe2c6\"/>\n" }
-            svg += "<path d=\"\(path(r.outline.offset(by: t))) \(path(Contour(r.outline.points.reversed())))\" fill=\"\(r.isProject ? "#e8772e" : "#333")\" fill-rule=\"evenodd\"/>\n"
+            svg += "<path d=\"\(path(outer(r))) \(path(Contour(r.outline.points.reversed())))\" fill=\"\(r.isProject ? "#e8772e" : "#333")\" fill-rule=\"evenodd\"/>\n"
+            let ws = walls(of: r)
             for o in r.openings {
+                let t = o.wall < ws.count ? ws[o.wall].outwardShare : wallThickness
                 let pts = r.outline.points, n = pts.count
                 guard o.wall < n else { continue }
                 let a = pts[o.wall], b = pts[(o.wall + 1) % n]
                 let dir = (b - a).normalized, nrm = Vec2(dir.y, -dir.x)
                 let s0 = a + dir * o.offset, s1 = a + dir * (o.offset + o.width)
                 let gap = Contour([s0 - nrm * 1, s1 - nrm * 1, s1 + nrm * (t + 1), s0 + nrm * (t + 1)])
-                svg += "<path d=\"\(path(gap))\" fill=\"\(o.kind == .door ? "white" : "#9cc9ff")\"/>\n"
+                svg += "<path d=\"\(path(gap))\" fill=\"\(o.kind == .window ? "#9cc9ff" : "white")\"/>\n"
             }
             let c = p(r.outline.centroid)
             let s = r.outline.size
             svg += "<text x=\"\(f(c.0))\" y=\"\(f(c.1 - 1.5))\" font-size=\"3\" text-anchor=\"middle\">\(escape(r.name))</text>\n"
             svg += "<text x=\"\(f(c.0))\" y=\"\(f(c.1 + 2.5))\" font-size=\"2.4\" text-anchor=\"middle\" fill=\"#555\">\(Self.m2(r.area)) · \(Self.m(s.x)) × \(Self.m(s.y))</text>\n"
         }
-        svg += "<text x=\"\(f(margin))\" y=\"\(f(h - 4))\" font-size=\"3\">\(escape(name)) · \(Self.levelName(level)) · 1/\(Int(scale)) · \(String(format: "%.1f", floorArea(level: level)).replacingOccurrences(of: ".", with: ",")) m²</text>\n"
+        svg += "<text x=\"\(f(margin))\" y=\"\(f(h - 4))\" font-size=\"3\">\(escape(name)) · \(Self.levelName(level)) · 1/\(Int(scale)) · surface de plancher \(SurfaceReport.m2(surfaces.floorArea(level: level)))</text>\n"
         if let north {
             let cx = w - margin + 5, cy = margin
             svg += "<g transform=\"translate(\(f(cx)) \(f(cy))) rotate(\(f(north)))\"><path d=\"M0 -6 L3 4 L0 2 L-3 4 Z\" fill=\"black\"/><text y=\"-7.5\" font-size=\"3\" text-anchor=\"middle\">N</text></g>\n"
@@ -259,17 +316,29 @@ public struct Building: Codable, Sendable, Equatable {
     public static let minPrintedWall = 1.2
 
     /// Les murs ont-ils été épaissis pour l'impression à cette échelle ?
-    public func wallsThickened(scale: Double) -> Bool { wallThickness / scale < Self.minPrintedWall }
+    public func wallsThickened(scale: Double) -> Bool {
+        rooms.contains { walls(of: $0).contains { $0.outwardShare / scale < Self.minPrintedWall } }
+    }
+
+    /// Contour extérieur d'une salle : chaque mur décalé de sa part d'épaisseur.
+    public func outer(_ r: Room) -> Contour {
+        r.outline.counterClockwise.offsetEdges(walls(of: r).map(\.outwardShare))
+    }
+
+    /// Contour extérieur à l'échelle, avec des murs d'au moins `minPrintedWall`.
+    func printedOuter(_ r: Room, scale: Double) -> Contour {
+        r.outline.counterClockwise.scaled(by: 1 / scale, around: .zero)
+            .offsetEdges(walls(of: r).map { max($0.outwardShare / scale, Self.minPrintedWall) })
+    }
 
     /// Un morceau imprimable par niveau : dalle de 1,5 mm et murs, à l'échelle 1/`scale`,
     /// posé sur z = 0. Les ouvertures ne sont pas encore creusées.
     public func model(level: Int, scale: Double = 100) -> Mesh {
-        let t = max(wallThickness / scale, Self.minPrintedWall)
         let slab = 1.5
         var m = Mesh()
         for r in rooms(on: level) {
-            let inner = r.outline.scaled(by: 1 / scale, around: .zero)
-            let outer = inner.offset(by: t)
+            let inner = r.outline.counterClockwise.scaled(by: 1 / scale, around: .zero)
+            let outer = printedOuter(r, scale: scale)
             m.append(extrude(outer, from: 0, to: slab))
             m.append(tube(outer: outer, inner: inner, from: slab - 0.01, to: slab + r.height / scale))
         }
@@ -279,10 +348,9 @@ public struct Building: Codable, Sendable, Equatable {
     /// Toit plat amovible, imprimé à plat : couvre tout le dernier niveau.
     public func roof(scale: Double = 100) -> Mesh {
         guard let top = levels.last else { return Mesh() }
-        let t = max(wallThickness / scale, Self.minPrintedWall)
         var m = Mesh()
         for r in rooms(on: top) {
-            m.append(extrude(r.outline.scaled(by: 1 / scale, around: .zero).offset(by: t), from: 0, to: 1.2))
+            m.append(extrude(printedOuter(r, scale: scale), from: 0, to: 1.2))
         }
         return m
     }

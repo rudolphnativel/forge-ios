@@ -83,11 +83,10 @@ extension Building {
     /// Plan de masse en SVG : la parcelle et l'emprise de la maison (centrée sur la parcelle), au 1/`scale`.
     public func siteSVG(scale: Double = 200) -> String? {
         guard let parcel else { return nil }
-        let t = wallThickness
         let ground = rooms(on: levels.first ?? 0)
         guard !ground.isEmpty else { return nil }
         var lo = ground[0].outline.bounds.min, hi = ground[0].outline.bounds.max
-        for r in ground { let bb = r.outline.offset(by: t).bounds; lo = Vec2(min(lo.x, bb.min.x), min(lo.y, bb.min.y)); hi = Vec2(max(hi.x, bb.max.x), max(hi.y, bb.max.y)) }
+        for r in ground { let bb = outer(r).bounds; lo = Vec2(min(lo.x, bb.min.x), min(lo.y, bb.min.y)); hi = Vec2(max(hi.x, bb.max.x), max(hi.y, bb.max.y)) }
         let shift = parcel.outline.centroid - (lo + hi) * 0.5
         let pb = parcel.outline.bounds
         let margin = 20.0
@@ -98,7 +97,7 @@ extension Building {
         svg += "<rect width=\"100%\" height=\"100%\" fill=\"white\"/>\n"
         svg += "<path d=\"\(path(parcel.outline))\" fill=\"none\" stroke=\"black\" stroke-width=\"0.4\" stroke-dasharray=\"2 1\"/>\n"
         for r in ground {
-            svg += "<path d=\"\(path(r.outline.offset(by: t).translated(by: shift)))\" fill=\"\(r.isProject ? "#e8772e" : "#888")\"/>\n"
+            svg += "<path d=\"\(path(outer(r).translated(by: shift)))\" fill=\"\(r.isProject ? "#e8772e" : "#888")\"/>\n"
         }
         // Le plan de masse est orienté nord en haut : les coordonnées de la parcelle le sont déjà.
         svg += String(format: "<g transform=\"translate(%.2f %.2f)\"><path d=\"M0 -6 L3 4 L0 2 L-3 4 Z\" fill=\"black\"/><text y=\"-7.5\" font-size=\"3\" text-anchor=\"middle\">N</text></g>\n", w - margin + 8, margin)

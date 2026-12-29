@@ -76,6 +76,7 @@ public struct HouseProgram: Codable, Sendable, Equatable {
                 rowDepth = max(rowDepth, item.width)
             }
         }
+        b.deduceWalls()
         return b
     }
 }
@@ -108,6 +109,7 @@ extension Building {
         var room = Room.rectangle(name: name, level: level, x: existing.isEmpty ? 0 : hi.x + wallThickness, y: lo.y, length: length, width: depth)
         room.isProject = true
         rooms.append(room)
+        deduceWalls()
         return room
     }
 }

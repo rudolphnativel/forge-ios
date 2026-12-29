@@ -11,6 +11,8 @@ struct TerrainSection: View {
     @State private var searching = false
     @State private var message: String?
     @State private var compass = Compass()
+    @State private var askSend = false
+    @AppStorage("adresseCadastreAcceptee") private var addressAccepted = false
 
     var body: some View {
         Section {
@@ -23,7 +25,10 @@ struct TerrainSection: View {
             HStack {
                 TextField("Adresse du terrain", text: $address).textContentType(.fullStreetAddress)
                 if searching { ProgressView() } else {
-                    Button("Chercher") { Task { await search() } }.disabled(address.count < 5)
+                    Button("Chercher") {
+                        if addressAccepted { Task { await search() } } else { askSend = true }
+                    }
+                    .disabled(address.count < 5)
                 }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(Theme.accent) }
@@ -43,6 +48,15 @@ struct TerrainSection: View {
             Text("Terrain")
         } footer: {
             Text("Pour le nord : tiens l'iPhone à plat, le haut pointé vers le haut du plan (le premier mur relevé), puis touche Boussole. L'adresse est envoyée seulement au cadastre public (IGN). Le cadastre n'est pas une limite garantie.")
+        }
+        .alert("Ce qui part de ton iPhone", isPresented: $askSend) {
+            Button("Envoyer l'adresse") {
+                addressAccepted = true
+                Task { await search() }
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Seule l'adresse tapée part au cadastre public (IGN), pour trouver ta parcelle. Tes plans, tes photos et tes relevés restent sur ton iPhone.")
         }
     }
 
@@ -189,7 +203,7 @@ struct DossierView: View {
                 Section {
                     Toggle("J'ai vérifié ce plan (moi ou un professionnel)", isOn: $checked).tint(Theme.accent)
                     if checked, let file {
-                        ShareLink(item: file) { Label("Exporter le plan de masse (SVG au 1/200)", systemImage: "square.and.arrow.up") }
+                        HouseShareButton(title: "Exporter le plan de masse (SVG au 1/200)", file: file)
                     }
                 } footer: {
                     Text("Forge aide à préparer les plans, sans responsabilité sur leur contenu : ils doivent être relus et validés par toi ou un professionnel avant tout dépôt.")

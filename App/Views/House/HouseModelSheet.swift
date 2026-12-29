@@ -8,6 +8,7 @@ struct HouseModelSheet: View {
     @State private var scale = 100.0
     @State private var part = 0   // 0…n-1 : niveaux ; n : toit
     @State private var showExport = false
+    @State private var refused = false
 
     private var mesh: Mesh {
         let levels = building.levels
@@ -44,11 +45,18 @@ struct HouseModelSheet: View {
                 Text("Imprime chaque niveau à part et empile-les ; le toit s'imprime à plat. Portes et fenêtres pas encore percées.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
-                PrimaryButton("Exporter ce morceau", systemImage: "square.and.arrow.up") { showExport = true }
+                PrimaryButton("Exporter ce morceau", systemImage: "square.and.arrow.up") {
+                    Task { if await HouseExportLock.unlock() { showExport = true } else { refused = true } }
+                }
             }
             .padding(20)
             .navigationTitle("Maquette")
             .navigationBarTitleDisplayMode(.inline)
+            .alert("Export annulé", isPresented: $refused) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Il faut Face ID ou le code de l'iPhone pour exporter un document de ta maison.")
+            }
             .sheet(isPresented: $showExport) {
                 ExportPanel(mesh: mesh, name: "\(building.name) 1-\(Int(scale))").presentationDetents([.medium, .large])
             }
