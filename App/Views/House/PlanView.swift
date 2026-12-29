@@ -78,6 +78,17 @@ struct PlanView: View {
                     ctx.stroke(shape, with: .color(f.confirmed ? .orange : .gray), lineWidth: 1)
                 }
             }
+            // Cotes intérieures de chaque mur.
+            let pts = r.outline.points
+            for i in pts.indices {
+                let a = pts[i], b = pts[(i + 1) % pts.count]
+                let len = (b - a).length
+                guard len * k > 40 else { continue }
+                let d = (b - a).normalized
+                let mid = (a + b) * 0.5 + Vec2(-d.y, d.x) * (14 / k)
+                ctx.draw(Text(String(format: "%.2f", len / 1000).replacingOccurrences(of: ".", with: ","))
+                    .font(.system(size: 9)).foregroundStyle(.blue), at: p(mid))
+            }
             let c = p(r.outline.centroid)
             let s = r.outline.size
             ctx.draw(Text(r.name).font(.caption.bold()).foregroundStyle(.black), at: CGPoint(x: c.x, y: c.y - 8))

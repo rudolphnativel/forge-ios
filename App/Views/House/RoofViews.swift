@@ -2,6 +2,7 @@ import CoreMotion
 import DesignSystem
 import GeometryKit
 import SwiftUI
+import UIKit
 
 /// Champ en centimètres lié à une valeur en millimètres.
 struct CentimeterField: View {
@@ -39,6 +40,7 @@ final class SlopeMeter {
 /// Mes lucarnes (E-30, F-109, F-104, F-105, F-107) : le pan sur rue, ses fenêtres de toit, les lucarnes contrôlées.
 struct RoofView: View {
     @Binding var building: Building
+    var houseID: UUID?
     let onChange: () -> Void
     @State private var meter = SlopeMeter()
     @State private var measuring = false
@@ -158,6 +160,13 @@ struct RoofView: View {
                 }
             }
             PLURuleSection(rule: Binding(get: { roof.rule ?? PLURule(commune: building.city ?? "") }, set: { v in update { $0.rule = v } }))
+            if let houseID, !roof.dormers.isEmpty {
+                Section {
+                    NavigationLink { DormerDossierView(building: $building, houseID: houseID, onChange: onChange) } label: {
+                        Label("Dossier des lucarnes", systemImage: "doc.richtext")
+                    }
+                }
+            }
             Section {
                 Text("Forge contrôle seulement les règles que tu as saisies, et ne dit jamais qu'un projet est conforme. Les vues sur la rue ne sont pas contrôlées.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -333,5 +342,162 @@ struct RoofElevation: View {
             }
         }
         .background(.white, in: .rect(cornerRadius: 12))
+    }
+}
+
+/// Dossier des lucarnes (F-34, F-106) : plan de masse, toit avant / après, aspect, notice, photos.
+struct DormerDossierView: View {
+    @Binding var building: Building
+    let houseID: UUID
+    let onChange: () -> Void
+    @State private var protected = true
+    @State private var checked = false
+    @State private var files: [URL] = []
+
+    var body: some View {
+        let roof = building.roofSide ?? RoofSide()
+        let created = roof.createdFloorArea / 1_000_000
+        let advice = PermitRules.advice(for: WorkQuestions(kind: .roof, protectedSector: protected, createdArea: created,
+                                                           totalAfter: building.surfaces.totalFloorArea / 1_000_000 + created))
+        let failed = roof.dormers.flatMap { roof.results(for: $0) }.filter { $0.state == .notRespected }
+        List {
+            Section {
+                Toggle("Secteur des Bâtiments de France", isOn: $protected).tint(Theme.accent)
+                Text("\(advice.kind.label) probable · \(advice.form ?? "")").font(.headline)
+                if let delay = advice.delay { Text("Délai : \(delay)").font(.footnote) }
+                if created > 0 { LabeledContent("Surface de plancher créée", value: SurfaceReport.m2(roof.createdFloorArea)) }
+                if roof.rule == nil {
+                    Label("Saisis l'article du PLU de ta commune avant de déposer : sans lui, rien n'est contrôlé.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(Theme.accent)
+                }
+                ForEach(failed, id: \.message) { Label($0.message, systemImage: "xmark.circle.fill").font(.footnote).foregroundStyle(.red) }
+            } header: {
+                Text("Tes lucarnes")
+            }
+            Section("Pièces") {
+                ForEach(advice.documents, id: \.self) { code in
+                    LabeledContent("\(code) \(PermitRules.documentTitle(code))", value: ["DPC2", "DPC4", "DPC5", "DPC11"].contains(code) ? "Prête" : (building.dossierPhotos[code] != nil ? "Prête" : "À faire"))
+                }
+            }
+            Section {
+                Toggle("J'ai vérifié ces documents (moi ou un professionnel)", isOn: $checked).tint(Theme.accent)
+                if checked && !files.isEmpty {
+                    HouseShareButton(title: "Exporter les documents du dossier (\(files.count))", files: files)
+                }
+            } footer: {
+                Text("Les photos DPC7 et DPC8 se prennent dans le dossier de la porte et servent aux deux. Forge ne dit jamais qu'un projet est conforme.")
+            }
+        }
+        .navigationTitle("Dossier des lucarnes")
+        .task(id: "\(checked)-\(protected)") {
+            files = checked ? DormerDossierExporter.export(building: building, houseID: houseID, advice: advice) : []
+        }
+    }
+}
+
+enum DormerDossierExporter {
+    @MainActor
+    static func export(building: Building, houseID: UUID, advice: WorkAdvice) -> [URL] {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Dossier lucarnes", directoryHint: .isDirectory)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let roof = building.roofSide else { return [] }
+        var urls: [URL] = []
+        if advice.documents.contains("DPC2"), let svg = building.siteSVG(scale: 200) {
+            let url = folder.appending(path: "DPC2 plan de masse 1-200.svg")
+            try? svg.data(using: .utf8)?.write(to: url)
+            urls.append(url)
+        }
+        if advice.documents.contains("DPC4") {
+            var before = roof
+            before.dormers = []
+            let url = folder.appending(path: "DPC4 façade et toit avant après.pdf")
+            render(url, page: CGRect(x: 0, y: 0, width: 1191, height: 842)) {
+                draw("DPC4 · Façade et toit sur rue, avant et après (1/100)", at: CGPoint(x: 40, y: 40), size: 20)
+                elevation(before, origin: CGPoint(x: 60, y: 760))
+                elevation(roof, origin: CGPoint(x: 640, y: 760))
+                draw("Avant", at: CGPoint(x: 60, y: 780))
+                draw("Après", at: CGPoint(x: 640, y: 780))
+            }
+            urls.append(url)
+        }
+        if advice.documents.contains("DPC5") {
+            let url = folder.appending(path: "DPC5 aspect extérieur des lucarnes.pdf")
+            render(url, page: CGRect(x: 0, y: 0, width: 595, height: 842)) {
+                draw("DPC5 · Lucarnes gerbières", at: CGPoint(x: 40, y: 40), size: 20)
+                var y = 100.0
+                for (i, d) in roof.dormers.enumerated() {
+                    draw("Lucarne \(i + 1) : baie \(Measure.mm(d.width)) × \(Measure.mm(d.height)), petit toit \(d.shape.label.lowercased()), face avant dans le plan du mur", at: CGPoint(x: 40, y: y))
+                    y += 22
+                    if let bay = d.bayBelowAxis {
+                        draw("   axée sur la baie du dessous (écart \(Int((abs(d.axisX - bay) / 10).rounded())) cm)", at: CGPoint(x: 40, y: y)); y += 22
+                    }
+                }
+                y += 10
+                draw("Pente du toit : \(Int(roof.pitch.rounded()))° · égout à \(Measure.mm(roof.eavesHeight))", at: CGPoint(x: 40, y: y))
+                if let rule = roof.rule {
+                    y += 40
+                    draw("Règle saisie : \(rule.commune) · zone \(rule.zone) · article \(rule.article)", at: CGPoint(x: 40, y: y), size: 14)
+                    y += 24
+                    (rule.text as NSString).draw(in: CGRect(x: 40, y: y, width: 515, height: 200), withAttributes: [.font: UIFont.systemFont(ofSize: 11)])
+                }
+            }
+            urls.append(url)
+        }
+        if advice.documents.contains("DPC11") {
+            let url = folder.appending(path: "DPC11 notice des matériaux.pdf")
+            render(url, page: CGRect(x: 0, y: 0, width: 595, height: 842)) {
+                draw("DPC11 · Notice des matériaux", at: CGPoint(x: 40, y: 40), size: 20)
+                draw("Couverture des lucarnes : comme le toit existant (à préciser).", at: CGPoint(x: 40, y: 100))
+                draw("Menuiseries : à préciser (matière, couleur).", at: CGPoint(x: 40, y: 124))
+                draw("Les fenêtres de toit remplacées sont déposées et la couverture refaite à l'identique.", at: CGPoint(x: 40, y: 148))
+            }
+            urls.append(url)
+        }
+        for (code, name) in [("DPC7", "photo de près"), ("DPC8", "photo de loin")] where advice.documents.contains(code) {
+            if let data = HousePhotoStore.load(building.dossierPhotos[code], in: houseID)?.jpegData(compressionQuality: 0.9) {
+                let url = folder.appending(path: "\(code) \(name).jpg")
+                try? data.write(to: url)
+                urls.append(url)
+            }
+        }
+        return urls
+    }
+
+    private static func render(_ url: URL, page: CGRect, _ body: () -> Void) {
+        try? UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { ctx in
+            ctx.beginPage()
+            body()
+        }
+    }
+
+    private static func draw(_ s: String, at p: CGPoint, size: CGFloat = 12) {
+        (s as NSString).draw(at: p, withAttributes: [.font: UIFont.systemFont(ofSize: size)])
+    }
+
+    /// Élévation au 1/100 : 1 mm réel = 0,01 mm papier.
+    private static func elevation(_ roof: RoofSide, origin: CGPoint) {
+        let k = 72 / 25.4 / 100
+        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: origin.x + x * k, y: origin.y - y * k) }
+        let path = UIBezierPath()
+        path.move(to: p(0, 0)); path.addLine(to: p(roof.length, 0)); path.addLine(to: p(roof.length, roof.eavesHeight))
+        path.addLine(to: p(roof.length, roof.ridgeHeight)); path.addLine(to: p(0, roof.ridgeHeight)); path.addLine(to: p(0, 0))
+        path.move(to: p(0, roof.eavesHeight)); path.addLine(to: p(roof.length, roof.eavesHeight))
+        UIColor.black.setStroke(); path.lineWidth = 1; path.stroke()
+        let s = sin(roof.pitch * .pi / 180)
+        for w in roof.windows where !roof.dormers.contains(where: { $0.replaces == w.id }) {
+            let y0 = roof.eavesHeight + w.alongSlope * s
+            let r = UIBezierPath(rect: CGRect(origin: p(w.axisX - w.width / 2, y0 + w.height * s), size: CGSize(width: w.width * k, height: w.height * s * k)))
+            UIColor.gray.setFill(); r.fill()
+        }
+        for d in roof.dormers {
+            let base = roof.atticFloor + d.sill, top = base + d.height
+            let face = UIBezierPath(rect: CGRect(origin: p(d.left - 150, top + 150), size: CGSize(width: (d.width + 300) * k, height: (d.height + 250) * k)))
+            face.lineWidth = 1; face.stroke()
+            let ridge = top + 150 + (d.width / 2 + 150) * (d.shape == .gable ? 1 : 0.6)
+            let cap = UIBezierPath()
+            cap.move(to: p(d.left - 250, top + 150)); cap.addLine(to: p(d.axisX, ridge)); cap.addLine(to: p(d.right + 250, top + 150))
+            cap.lineWidth = 1; cap.stroke()
+        }
     }
 }

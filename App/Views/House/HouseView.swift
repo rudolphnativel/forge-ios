@@ -14,6 +14,7 @@ struct HouseView: View {
     @State private var showScan = false
     @State private var showManual = false
     @State private var showModel = false
+    @State private var showPlacement = false
     @State private var renaming: Room?
     @State private var newName = ""
     /// Décalage posé sur un relevé qui n'est pas dans le repère des salles déjà là (à replacer à la main).
@@ -87,6 +88,21 @@ struct HouseView: View {
                     }
                 }
                 Button("Ajouter une salle à la main", systemImage: "square.dashed") { showManual = true }
+                if level != 0, !building.rooms(on: level).isEmpty {
+                    if building.stairsPlacement(level: level) != nil {
+                        Button("Caler ce niveau par l'escalier", systemImage: "stairs") {
+                            if let p = building.stairsPlacement(level: level) {
+                                building.applyPlacement(p, level: level)
+                                save()
+                            }
+                        }
+                    }
+                    Button("Caler ce niveau à la main", systemImage: "arrow.up.and.down.and.arrow.left.and.right") { showPlacement = true }
+                    if let p = building.levelPlacements[level] {
+                        Text(p.byHand ? "Niveau calé à la main." : "Niveau calé par l'escalier\(p.residual.map { " : \(Int(($0 / 10).rounded())) cm de décalage restant" } ?? "").")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
             } header: {
                 Text("Salles")
             } footer: {
@@ -97,7 +113,7 @@ struct HouseView: View {
                 NavigationLink { WorkAdviceView(building: $building) } label: {
                     Label("Quelle formalité pour mon projet ?", systemImage: "doc.questionmark")
                 }
-                NavigationLink { RoofView(building: $building, onChange: save) } label: {
+                NavigationLink { RoofView(building: $building, houseID: houseID, onChange: save) } label: {
                     Label("Mes lucarnes : toit et règles du PLU", systemImage: "house.lodge")
                 }
                 if building.facades?.contains(where: { $0.replacement != nil }) == true {
@@ -187,6 +203,13 @@ struct HouseView: View {
         }
         .quickLookPreview($preview3D)
         .sheet(isPresented: $showModel) { HouseModelSheet(building: building) }
+        .sheet(isPresented: $showPlacement) {
+            LevelPlacementSheet(level: level) { p in
+                building.applyPlacement(p, level: level)
+                save()
+            }
+            .presentationDetents([.medium])
+        }
         .alert("Renommer la salle", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Nom", text: $newName)
             Button("OK") {
@@ -241,6 +264,17 @@ struct HouseView: View {
             case .normal: EmptyView()
             case .nearLimit: Label("Proche de \(limite) m² : au-delà, un architecte est obligatoire.", systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.accent)
             case .overLimit: Label("Plus de \(limite) m² : le dossier doit passer par un architecte.", systemImage: "exclamationmark.octagon").font(.footnote).foregroundStyle(.red)
+            }
+            let margin = building.floorMargin(threshold: seuils.limit)
+            if margin.margin > 0 {
+                Text("À \(String(format: "%.1f", margin.margin).replacingOccurrences(of: ".", with: ",")) m² près, tant que les cotes ne sont pas mesurées.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if let w = margin.warning {
+                Label(w, systemImage: "ruler").font(.footnote).foregroundStyle(Theme.accent)
+                ForEach(margin.toMeasure, id: \.self) { id in
+                    Text("· \(building.dimensions.first { $0.id == id }?.label ?? id)").font(.footnote)
+                }
             }
             if report.estimatedOuterWalls > 0 {
                 Text("Emprise calculée avec \(report.estimatedOuterWalls) mur\(report.estimatedOuterWalls > 1 ? "s" : "") de façade estimé\(report.estimatedOuterWalls > 1 ? "s" : "") : règle l'épaisseur ci-dessous.")
@@ -372,6 +406,38 @@ struct ManualRoomSheet: View {
                         dismiss()
                     }
                     .disabled(length <= 0 || width <= 0 || height <= 0)
+                }
+            }
+        }
+    }
+}
+
+/// Calage d'un niveau à la main (F-86) : glisser et tourner, en centimètres et en degrés.
+struct LevelPlacementSheet: View {
+    let level: Int
+    let onApply: (LevelPlacement) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var dx = 0.0
+    @State private var dy = 0.0
+    @State private var turn = 0.0
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Stepper("Vers la droite : \(Int(dx)) cm", value: $dx, in: -2000...2000, step: 5)
+                Stepper("Vers le haut : \(Int(dy)) cm", value: $dy, in: -2000...2000, step: 5)
+                Stepper("Tourner : \(Int(turn))°", value: $turn, in: -180...180, step: 1)
+                Text("Le plus simple : relève l'escalier en bas et en haut, Forge cale les niveaux tout seul.").font(.footnote).foregroundStyle(.secondary)
+            }
+            .navigationTitle("Caler \(Building.levelName(level))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Appliquer") {
+                        onApply(LevelPlacement(offset: Vec2(dx * 10, dy * 10), rotation: turn, byHand: true))
+                        dismiss()
+                    }
                 }
             }
         }

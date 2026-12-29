@@ -160,6 +160,7 @@ public struct Building: Codable, Sendable, Equatable {
     public var facades: [Facade]?
     var precedentList: [Precedent]?
     var roofSideValue: RoofSide?
+    var levelPlacementValues: [Int: LevelPlacement]?
     var dossierPhotoFiles: [String: String]?
 
     public init(name: String = "Ma maison", rooms: [Room] = [], wallThickness: Double = 200, measured: [String: Double] = [:]) {
