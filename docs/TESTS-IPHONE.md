@@ -1,3 +1,14 @@
+# Tests sur l'iPhone, v0.023.00 « le filet vivant » (29/12/2026)
+
+**Si tu n'en fais qu'un : le 5.**
+
+1. **Version** : Réglages, en bas. Tu lis « v0.023.00 ».
+2. **Le filet** : Copier → Scan libre, touche une tasse mate posée sur une feuille. Le fil de fer de toute la salle a disparu : en dix secondes, un filet de traits se tisse sur la tasse seule (rouge où le laser n'a rien vu, gris vu une fois, orange bien vu). La table n'a aucun trait. Un point rouge marque la plus grande zone jamais vue.
+3. **Le dessus** : tourne sans passer au-dessus. La part vue reste sous 70 % et le bandeau dit « Passe au-dessus de la pièce, à 30 cm ».
+4. **Bol nu sur le capot noir** : trois secondes après le toucher, l'app dit « Je la vois mal » ou « Je ne la vois pas », avec le conseil du talc et de la feuille. « Continuer quand même » laisse faire le scan.
+5. **Bol talqué sur une feuille de journal** : « Je la vois bien ». Réponds « Creuse » à « Ta pièce est… ». Après le passage au-dessus, le creux du bol apparaît dans le filet.
+6. **Laser seul** : si le recalcul des photos rate, la pièce rendue est le filet (la pièce seule, déjà sans table) ; l'écran de fin donne « Surface vue par le laser : … % ».
+
 # Tests sur l'iPhone, v0.022.00 « le scan qui dit vrai » (29/12/2026)
 
 **Si tu n'en fais qu'un : le 6** (c'est lui qui permet de régler tout le reste sans toi).

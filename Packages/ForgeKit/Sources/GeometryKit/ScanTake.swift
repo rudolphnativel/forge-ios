@@ -49,6 +49,11 @@ public struct ScanTake: Codable, Sendable, Equatable {
     public var createdAt: Date
     public var box: ObjectBox?
     public var shots: [Shot]
+    /// Feu vert : verdict et mesures des premières secondes.
+    public var seeVerdict: String?
+    public var seeMeasures: [String: Double]?
+    /// Réponse « creuse · pleine · je ne sais pas ».
+    public var hollow: String?
 
     public init(appVersion: String, device: String, createdAt: Date = Date(), box: ObjectBox? = nil, shots: [Shot] = []) {
         version = Self.currentVersion

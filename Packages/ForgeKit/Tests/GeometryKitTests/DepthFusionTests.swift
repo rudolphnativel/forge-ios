@@ -108,3 +108,33 @@ final class DepthFusionTests: XCTestCase {
         XCTAssertEqual(none.verdict, .none)
     }
 }
+
+extension DepthFusionTests {
+    func testViewsPerTriangle() {
+        var fusion = DepthFusion(box: box(half: 36, height: 66))
+        for cam in SyntheticScan.orbit(count: 8, distance: 300, height: 150, target: Vec3(0, 0, 25)).prefix(3) {
+            fusion.integrate(SyntheticScan.depth(of: .cube(side: 60), camera: cam))
+        }
+        let (mesh, views) = fusion.surfaceWithViews()
+        XCTAssertEqual(views.count, mesh.triangles.count)
+        // Face +x vue, face -x jamais vue.
+        XCTAssertGreaterThan(fusion.views(at: Vec3(30, 0, 30)), 0)
+        XCTAssertEqual(fusion.views(at: Vec3(-34, 0, 30)), 0)
+    }
+}
+
+extension DepthFusionTests {
+    func testSeeCheckMeasuresAndCause() {
+        let b = box(half: 36, height: 66)
+        var check = SeeCheck()
+        for cam in cameras(top: false).prefix(3) {
+            check.add(SyntheticScan.depth(of: .cube(side: 60), camera: cam), box: b)
+        }
+        XCTAssertNil(check.cause)
+        XCTAssertEqual(check.measures["hauteurVue"] ?? 0, 60, accuracy: 3)
+        var none = SeeCheck()
+        none.add(SyntheticScan.depth(of: .cube(side: 1), camera: cameras(top: false)[0]), box: b)
+        XCTAssertNotNil(none.cause)
+        XCTAssertNotNil(none.verdict.remedy)
+    }
+}

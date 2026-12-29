@@ -114,6 +114,30 @@ public struct DepthFusion: Sendable {
         return IsoSurface.extract(values: values, cells: cells, origin: origin, step: voxel, threshold: 0)
     }
 
+    /// Nombre d'angles différents sous lesquels le voisinage de `p` a été vu (0 : jamais).
+    public func views(at p: Vec3) -> Int {
+        let q = (p - origin) / voxel
+        let i0 = Int(q.x.rounded()), j0 = Int(q.y.rounded()), k0 = Int(q.z.rounded())
+        var bits: UInt16 = 0
+        for k in (k0 - 1)...(k0 + 1) where k >= 0 && k <= cells {
+            for j in (j0 - 1)...(j0 + 1) where j >= 0 && j <= cells {
+                for i in (i0 - 1)...(i0 + 1) where i >= 0 && i <= cells {
+                    bits |= directions[(k * side + j) * side + i]
+                }
+            }
+        }
+        return bits.nonzeroBitCount
+    }
+
+    /// Surface de la pièce et, pour chaque triangle, le nombre d'angles sous lesquels il a été vu.
+    public func surfaceWithViews() -> (mesh: Mesh, views: [Int]) {
+        let mesh = surface()
+        let views = mesh.triangles.map { t in
+            views(at: (mesh.vertices[t.a] + mesh.vertices[t.b] + mesh.vertices[t.c]) / 3)
+        }
+        return (mesh, views)
+    }
+
     /// Ce que le scan a vu de la surface de la pièce.
     public func coverage() -> SurfaceCoverage {
         let side = self.side
@@ -219,18 +243,27 @@ public struct SeeCheck: Sendable {
     /// Confiance moyenne des points de l'objet (0 à 2).
     public private(set) var confidence = 0.0
     var confidenceCount = 0
+    /// Hauteur la plus haute mesurée sur l'objet (mm au-dessus de la table).
+    public private(set) var heightSeen = 0.0
+    /// Distance moyenne de l'objet à chaque image (mesurée, pas encore dans le verdict).
+    var meanDepths: [Double] = []
+    var boxHeight = 0.0
 
     public init() {}
 
     public mutating func add(_ frame: DepthFrame, box: ObjectBox) {
         let cam = frame.camera
+        boxHeight = box.height
         let mask = BoxMask.mask(of: box, in: cam)
         var inMask = 0, onObject = 0
+        var depthSum = 0.0
         for j in 0..<cam.height {
             for i in 0..<cam.width where mask[j * cam.width + i] != 0 {
                 inMask += 1
                 guard let p = frame.point(i, j), box.contains(p, above: 3) else { continue }
                 onObject += 1
+                depthSum += Double(frame.depth[j * cam.width + i]) * 1000
+                heightSeen = max(heightSeen, (p - box.base).dot(box.floor.normal))
                 if let c = frame.confidence?[j * cam.width + i] {
                     confidence = (confidence * Double(confidenceCount) + Double(c)) / Double(confidenceCount + 1)
                     confidenceCount += 1
@@ -240,14 +273,40 @@ public struct SeeCheck: Sendable {
         guard inMask > 0 else { return }
         let share = Double(onObject) / Double(inMask)
         objectShare = (objectShare * Double(frames) + share) / Double(frames + 1)
+        if onObject > 0 { meanDepths.append(depthSum / Double(onObject)) }
         frames += 1
     }
 
-    /// Verdict (seuils de départ prudents, à régler sur les essais gardés).
+    /// Écart type de la distance moyenne à l'objet d'une image à l'autre (mm).
+    public var wobble: Double {
+        guard meanDepths.count >= 2 else { return 0 }
+        let m = meanDepths.reduce(0, +) / Double(meanDepths.count)
+        return (meanDepths.map { ($0 - m) * ($0 - m) }.reduce(0, +) / Double(meanDepths.count)).squareRoot()
+    }
+
+    /// Toutes les mesures, pour le journal et l'essai gardé.
+    public var measures: [String: Double] {
+        ["images": Double(frames), "partObjet": objectShare, "confiance": confidence,
+         "hauteurVue": heightSeen, "hauteurBoite": boxHeight, "flottement": wobble]
+    }
+
+    /// Verdict. Seuils de départ prudents, à régler sur les essais gardés.
     public var verdict: Verdict {
         let confOK = confidenceCount == 0 || confidence >= 1.2
-        if objectShare >= 0.25 && confOK { return .good }
+        let heightOK = boxHeight <= 0 || heightSeen >= boxHeight * 0.5
+        if objectShare >= 0.25 && confOK && heightOK { return .good }
         if objectShare >= 0.08 { return .poor }
         return .none
+    }
+
+    /// La cause probable, en mots (nil si tout va bien).
+    public var cause: String? {
+        switch verdict {
+        case .good: return nil
+        case .none: return "Le laser passe à travers : elle laisse passer la lumière, ou elle est noire ou brillante."
+        case .poor:
+            if confidenceCount > 0 && confidence < 1.2 { return "Le laser revient mal : elle brille, ou le fond est trop sombre." }
+            return "Je ne vois qu'une partie de la pièce."
+        }
     }
 }
