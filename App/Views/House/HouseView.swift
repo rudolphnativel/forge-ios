@@ -97,6 +97,9 @@ struct HouseView: View {
                 NavigationLink { WorkAdviceView(building: $building) } label: {
                     Label("Quelle formalité pour mon projet ?", systemImage: "doc.questionmark")
                 }
+                NavigationLink { RoofView(building: $building, onChange: save) } label: {
+                    Label("Mes lucarnes : toit et règles du PLU", systemImage: "house.lodge")
+                }
                 if building.facades?.contains(where: { $0.replacement != nil }) == true {
                     NavigationLink { DoorDossierView(building: $building, houseID: houseID, onChange: save) } label: {
                         Label("Dossier de la porte", systemImage: "doc.richtext")

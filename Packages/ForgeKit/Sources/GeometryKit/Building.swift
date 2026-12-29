@@ -159,6 +159,7 @@ public struct Building: Codable, Sendable, Equatable {
     /// Façades photographiées (F-94).
     public var facades: [Facade]?
     var precedentList: [Precedent]?
+    var roofSideValue: RoofSide?
     var dossierPhotoFiles: [String: String]?
 
     public init(name: String = "Ma maison", rooms: [Room] = [], wallThickness: Double = 200, measured: [String: Double] = [:]) {
