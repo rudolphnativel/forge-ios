@@ -10,18 +10,20 @@ import RealityKit
 import SwiftUI
 import UIKit
 
-/// Scan libre d'un objet : on tourne comme on veut, le maillage LiDAR se dessine en direct,
-/// un dôme de points autour de l'objet s'allume à mesure que chaque angle est vu.
+/// Scan libre d'un objet : on touche l'objet, une boîte mesurée par le LiDAR se pose autour ;
+/// on tourne comme on veut, un dôme de points s'allume à mesure que chaque angle est vu.
 ///
-/// À chaque nouvel angle, l'iPhone garde une photo et sa carte de profondeur LiDAR.
-/// À la fin, la reconstruction d'Apple recalcule l'objet à partir des photos ; la profondeur
-/// donne l'échelle réelle et sert à masquer tout ce qui n'est pas l'objet (table, fond).
+/// À chaque nouvel angle, l'iPhone garde une photo et sa carte de profondeur LiDAR (écrites hors
+/// du fil de l'écran). À la fin, la reconstruction d'Apple recalcule l'objet à partir des photos ;
+/// la profondeur donne l'échelle, la boîte projetée dans chaque photo écarte la table et le fond.
+/// Tout est gardé dans un brouillon : un calcul raté se relance sans refaire le tour.
 @MainActor
 @Observable
 public final class FreeScanner {
     public enum Phase: Equatable {
         case aiming          // toucher l'objet pour le désigner
         case scanning
+        case interrupted     // appel, verrouillage : « Reprendre »
         case reconstructing(Double)
         case done(URL)
         case failed(String)
@@ -31,38 +33,52 @@ public final class FreeScanner {
     public private(set) var coverage: ScanCoverage?
     public private(set) var photoCount = 0
     public private(set) var hint = "Touche l'objet sur l'écran"
-    /// Rayon de la zone gardée autour de l'objet, en mètres (réglable avant de commencer).
-    public var radius: Float = 0.12
+    /// Boîte de l'objet, mesurée au toucher.
+    public private(set) var box: ObjectBox?
+    /// Couverture au moment de terminer, pour la note du scan.
+    public private(set) var finalCoverage: ScanCoverage?
+    /// Le modèle vient du LiDAR seul (moins fin) : le recalcul des photos n'a pas abouti.
+    public private(set) var usedLidarOnly = false
+    /// Garder l'essai complet dans Fichiers › Forge › Essais.
+    public var keepTake = false
+    /// Dossier de l'essai gardé, une fois copié.
+    public private(set) var keptTake: URL?
 
     /// Nombre maximal de photos gardées.
     static let maxPhotos = 220
 
     @ObservationIgnored private weak var view: ARView?
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var center: SIMD3<Float>?
     @ObservationIgnored private var dome: AnchorEntity?
     @ObservationIgnored private var dots: [ScanCoverage.Cell: ModelEntity] = [:]
     @ObservationIgnored private var lastPose: simd_float4x4?
     @ObservationIgnored private var lastShotPose: simd_float4x4?
-    @ObservationIgnored private var folder: URL?
+    @ObservationIgnored private var draft: URL?
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private let context = CIContext()
+    @ObservationIgnored private var take: ScanTake?
+    @ObservationIgnored private var started = Date()
+    @ObservationIgnored private var writing = false
+    @ObservationIgnored private var lastRefusal = ""
+    @ObservationIgnored private var watcher: Watcher?
+    @ObservationIgnored private let motion = CMMotionManager()
+    @ObservationIgnored private let writer = TakeWriter()
     /// Maillage LiDAR de l'objet, gardé à la fin du scan : repli si le recalcul des photos échoue.
     @ObservationIgnored private var lidarMesh: Mesh?
-    /// Couverture au moment de terminer, pour la note du scan.
-    public private(set) var finalCoverage: ScanCoverage?
-    /// Le modèle vient du LiDAR seul (moins fin) : le recalcul des photos n'a pas abouti.
-    public private(set) var usedLidarOnly = false
 
-    public init() {}
+    public init() {
+        ScanDrafts.purgeOld()
+    }
 
     func attach(_ view: ARView) {
         self.view = view
-        run()
+        run(reset: true)
     }
 
-    private func run() {
+    private func run(reset: Bool) {
         guard let view else { return }
+        let w = Watcher { [weak self] event in self?.sessionEvent(event) }
+        watcher = w
+        view.session.delegate = w
         let config = ARWorldTrackingConfiguration()
         if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
             config.sceneReconstruction = .mesh
@@ -70,84 +86,164 @@ public final class FreeScanner {
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
             config.frameSemantics.insert(.sceneDepth)
         }
-        config.planeDetection = [.horizontal]
+        if ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth) {
+            config.frameSemantics.insert(.smoothedSceneDepth)
+        }
         config.environmentTexturing = .none
-        // Le maillage LiDAR en fil de fer : des points reliés par des lignes, en direct.
+        // Le maillage LiDAR en fil de fer (celui de la salle, remplacé par le filet de l'objet en v0.023).
         view.debugOptions.insert(.showSceneUnderstanding)
-        view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
+        view.session.run(config, options: reset ? [.resetTracking, .removeExistingAnchors] : [])
+        if motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive {
+            motion.deviceMotionUpdateInterval = 1.0 / 30
+            motion.startDeviceMotionUpdates()
+        }
     }
 
-    /// L'utilisateur touche l'objet : on pose le dôme autour, au ras de la table.
-    public func designate(at point: CGPoint) {
-        guard let view, phase == .aiming else { return }
-        guard let hit = view.raycast(from: point, allowing: .estimatedPlane, alignment: .any).first else {
-            hint = "Je ne trouve pas de surface ici : vise l'objet de plus près"
+    // MARK: Désigner l'objet
+
+    /// L'utilisateur touche l'objet : la profondeur du LiDAR donne le point, le plan de la table
+    /// et l'objet ; une boîte se pose autour, à sa taille.
+    public func designate(at screenPoint: CGPoint) {
+        guard let view, phase == .aiming, let frame = view.session.currentFrame else { return }
+        guard ScanDrafts.hasRoom else {
+            hint = "Il faut au moins 1 Go libre sur l'iPhone : fais de la place dans Réglages › Scans"
             return
         }
-        let p = SIMD3(hit.worldTransform.columns.3.x, hit.worldTransform.columns.3.y, hit.worldTransform.columns.3.z)
-        // La table : le plan horizontal détecté juste sous le point touché, sinon le point lui-même.
-        var tableY = p.y
-        if let frame = view.session.currentFrame {
-            let below = frame.anchors.compactMap { $0 as? ARPlaneAnchor }
-                .filter { $0.alignment == .horizontal }
-                .map { $0.transform.columns.3.y }
-                .filter { $0 <= p.y + 0.005 && $0 > p.y - 0.4 }
-            if let top = below.max() { tableY = top }
+        guard let depth = Self.depthFrame(from: frame),
+              let tapped = Self.depthPoint(at: screenPoint, in: view, frame: frame, depth: depth) else {
+            hint = "Je ne mesure rien à cet endroit : vise l'objet de plus près (30 à 50 cm)"
+            ForgeLog.write("Scan libre : toucher sans profondeur")
+            return
         }
-        let c = SIMD3(p.x, tableY, p.z)
-        center = c
-        coverage = ScanCoverage(center: Self.mm(c))
-        buildDome(at: c)
-        startFolder()
+        let cloud = depth.points(step: 2)
+        let valid = Double(cloud.count) / Double(max(depth.depth.count / 4, 1))
+        guard let floor = PlaneFit.robust(cloud.filter { $0.z < tapped.z + 30 }, tolerance: 6) else {
+            hint = valid < 0.5 ? "La table est trop sombre ou brillante : glisse une feuille de journal dessous"
+                               : "Je ne trouve pas la table : recule un peu pour la voir autour de l'objet"
+            ForgeLog.write("Scan libre : pas de table trouvée (part mesurée \(Int(valid * 100)) %)")
+            return
+        }
+        guard let found = ObjectBox.find(points: cloud, floor: floor, tapped: tapped) else {
+            hint = valid < 0.5 ? "Je vois mal l'objet : glisse une feuille de journal dessous, un peu de talc s'il est transparent"
+                               : "Je ne trouve pas d'objet ici : touche-le en plein milieu"
+            ForgeLog.write("Scan libre : pas d'objet au toucher (part mesurée \(Int(valid * 100)) %)")
+            return
+        }
+        do {
+            draft = try ScanDrafts.newDraft()
+        } catch {
+            hint = "Impossible de préparer le dossier du scan"
+            return
+        }
+        box = found
+        coverage = ScanCoverage(center: found.base)
+        take = ScanTake(appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
+                        device: UIDevice.current.model, box: found)
+        started = Date()
+        buildDome(for: found)
         phase = .scanning
-        hint = "Tourne autour de l'objet, à sa hauteur"
+        let s = found.size
+        hint = "Objet de \(Int(s.x.rounded())) × \(Int(s.y.rounded())) × \(Int(s.z.rounded())) mm : tourne autour, à sa hauteur"
+        ForgeLog.write("Scan libre : boîte \(Int(s.x)) × \(Int(s.y)) × \(Int(s.z)) mm, dossier \(draft?.lastPathComponent ?? "?")")
+        startTimer()
+    }
+
+    private func startTimer() {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
     }
 
-    /// Recommence la désignation (objet mal visé).
+    /// Recommence la désignation (objet mal visé). Le brouillon commencé est effacé.
     public func restart() {
         timer?.invalidate()
+        task?.cancel()
+        if let draft { try? FileManager.default.removeItem(at: draft) }
         dome?.removeFromParent()
         dome = nil
         dots = [:]
-        center = nil
+        draft = nil
+        box = nil
+        take = nil
         coverage = nil
         finalCoverage = nil
         lidarMesh = nil
         usedLidarOnly = false
+        keptTake = nil
         photoCount = 0
         lastPose = nil
         lastShotPose = nil
         phase = .aiming
         hint = "Touche l'objet sur l'écran"
-        run()
+        run(reset: true)
     }
 
     public func stop() {
         timer?.invalidate()
         timer = nil
-        task?.cancel()
+        motion.stopDeviceMotionUpdates()
         view?.session.pause()
     }
 
-    // MARK: Dôme
+    // MARK: Interruptions
 
-    private func buildDome(at c: SIMD3<Float>) {
+    enum SessionEvent: Sendable { case interrupted, resumed, failed(String) }
+
+    private func sessionEvent(_ event: SessionEvent) {
+        switch event {
+        case .interrupted: pause(reason: "caméra interrompue")
+        case .resumed: if phase == .interrupted { hint = "Touche « Reprendre » pour continuer le tour" }
+        case .failed(let text):
+            ForgeLog.write("Scan libre : erreur ARKit : \(text)")
+            pause(reason: text)
+        }
+    }
+
+    /// Appel, verrouillage, app en arrière-plan : on garde tout et on attend « Reprendre ».
+    public func pause(reason: String) {
+        guard phase == .scanning else { return }
+        timer?.invalidate()
+        phase = .interrupted
+        hint = "Scan en pause : \(photoCount) photos gardées"
+        ForgeLog.write("Scan libre : pause (\(reason)), \(photoCount) photos")
+        saveTake()
+    }
+
+    public func resume() {
+        guard phase == .interrupted else { return }
+        run(reset: false)
+        lastPose = nil
+        phase = .scanning
+        hint = "Reprends le tour là où tu t'étais arrêté"
+        ForgeLog.write("Scan libre : reprise")
+        startTimer()
+    }
+
+    // MARK: Dôme et boîte
+
+    private func buildDome(for box: ObjectBox) {
         dome?.removeFromParent()
-        let anchor = AnchorEntity(world: c)
-        let r = Double(radius) * 1000 * 1.6
+        let anchor = AnchorEntity(world: Self.ark(box.base))
+        let radius = max(box.halfU, box.halfV, box.height) * 1.5 + 40
         dots = [:]
-        for point in ScanCoverage.domePoints(center: .zero, radius: r) {
-            let dot = ModelEntity(mesh: .generateSphere(radius: 0.004),
-                                  materials: [UnlitMaterial(color: UIColor.white.withAlphaComponent(0.55))])
-            // Repère GeometryKit (mm, z en haut) → ARKit (m, y en haut).
-            dot.position = SIMD3(Float(point.position.x / 1000), Float(point.position.z / 1000), Float(-point.position.y / 1000))
+        for point in ScanCoverage.domePoints(center: .zero, radius: radius) {
+            let dot = ModelEntity(mesh: .generateSphere(radius: 0.006),
+                                  materials: [UnlitMaterial(color: UIColor.white.withAlphaComponent(0.7))])
+            dot.position = Self.arkVector(point.position) / 1000
             anchor.addChild(dot)
             dots[point.cell] = dot
         }
+        // La boîte de l'objet, en verre orangé, posée sur la table.
+        let u: SIMD3<Float> = simd_normalize(Self.arkVector(box.floor.u))
+        let n: SIMD3<Float> = simd_normalize(Self.arkVector(box.floor.normal))
+        let z: SIMD3<Float> = simd_normalize(simd_cross(u, n))
+        let size = SIMD3<Float>(Float(box.halfU * 2 / 1000), Float(box.height / 1000), Float(box.halfV * 2 / 1000))
+        let shell = ModelEntity(mesh: .generateBox(size: size, cornerRadius: 0.004),
+                                materials: [UnlitMaterial(color: UIColor(red: 0.96, green: 0.45, blue: 0.10, alpha: 0.12))])
+        shell.orientation = simd_quatf(simd_float3x3(columns: (u, n, z)))
+        shell.position = n * Float(box.height / 2000)
+        anchor.addChild(shell)
         view?.scene.addAnchor(anchor)
         dome = anchor
     }
@@ -155,33 +251,49 @@ public final class FreeScanner {
     private func light(_ cell: ScanCoverage.Cell) {
         guard let dot = dots[cell] else { return }
         dot.model?.materials = [UnlitMaterial(color: UIColor(red: 0.96, green: 0.45, blue: 0.10, alpha: 1))]
-        dot.scale = SIMD3(repeating: 1.6)
+        dot.scale = SIMD3(repeating: 1.5)
     }
 
     // MARK: Prises de vue
 
+    private func refuse(_ reason: String, hint text: String) {
+        hint = text
+        if reason != lastRefusal {
+            ForgeLog.write("Scan libre : prise refusée (\(reason))")
+            lastRefusal = reason
+        }
+    }
+
     private func tick() {
-        guard phase == .scanning, let frame = view?.session.currentFrame, let c = center, var cov = coverage else { return }
+        guard phase == .scanning, let frame = view?.session.currentFrame, let box, var cov = coverage else { return }
         guard case .normal = frame.camera.trackingState else {
-            hint = "Bouge plus lentement, l'iPhone se repère"
+            refuse("suivi limité", hint: "Bouge plus lentement, l'iPhone se repère")
+            return
+        }
+        if ProcessInfo.processInfo.thermalState == .critical {
+            refuse("chauffe", hint: "L'iPhone chauffe : termine le scan ou fais une pause")
             return
         }
         let pose = frame.camera.transform
-        let position = SIMD3(pose.columns.3.x, pose.columns.3.y, pose.columns.3.z)
+        let position = Self.position(pose)
         defer { lastPose = pose }
         if let last = lastPose, simd_distance(position, Self.position(last)) > 0.06 {
-            hint = "Plus lentement"
+            refuse("trop rapide", hint: "Plus lentement")
             return
         }
-        let distance = simd_distance(position, c)
-        if distance < radius + 0.08 { hint = "Recule un peu"; return }
-        if distance > 0.9 { hint = "Rapproche-toi"; return }
+        let camera = Self.mm(position)
+        let center = box.base + box.floor.normal * (box.height / 2)
+        let distance = camera.distance(to: center)
+        let reach = max(box.halfU, box.halfV, box.height)
+        if distance < reach + 120 { refuse("trop près", hint: "Recule un peu"); return }
+        if distance > 900 { refuse("trop loin", hint: "Rapproche-toi"); return }
         guard photoCount < Self.maxPhotos else {
             hint = "Assez de photos : termine le scan"
             return
         }
-        // La case ne compte que si la photo est vraiment gardée.
-        let newCell = cov.record(camera: Self.mm(position))
+        // Une prise sautée si la précédente n'est pas encore écrite.
+        guard !writing else { return }
+        let newCell = cov.record(camera: camera)
         var due = newCell
         if !due, let shot = lastShotPose {
             // Une photo de plus quand on a bien bougé, même dans une case déjà vue.
@@ -192,98 +304,109 @@ public final class FreeScanner {
             due = true
         }
         if due {
-            guard save(frame) else { return }
+            guard capture(frame, box: box) else { return }
             lastShotPose = pose
             photoCount += 1
             coverage = cov
-            if newCell, let cell = ScanCoverage.cell(camera: Self.mm(position), center: Self.mm(c)) { light(cell) }
+            if newCell, let cell = ScanCoverage.cell(camera: camera, center: box.base) { light(cell) }
         }
         hint = cov.nextHint ?? "C'est bon : tu peux terminer"
     }
 
-    private func startFolder() {
-        let base = URL.documentsDirectory.appending(path: "Captures/\(UUID().uuidString)", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: base.appending(path: "Photos", directoryHint: .isDirectory),
-                                                 withIntermediateDirectories: true)
-        folder = base
-        ForgeLog.write("Scan libre : dossier \(base.lastPathComponent)")
-    }
-
-    /// Garde la photo (JPEG), la profondeur LiDAR et le masque de l'objet tirés de la profondeur.
-    private func save(_ frame: ARFrame) -> Bool {
-        guard let folder, let c = center, let depth = frame.sceneDepth?.depthMap else { return false }
-        let index = photoCount
-        let photos = folder.appending(path: "Photos", directoryHint: .isDirectory)
-        let image = CIImage(cvPixelBuffer: frame.capturedImage)
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let jpeg = context.jpegRepresentation(of: image, colorSpace: space, options: [:]) else { return false }
-        let w = CVPixelBufferGetWidth(depth), h = CVPixelBufferGetHeight(depth)
-        CVPixelBufferLockBaseAddress(depth, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(depth, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(depth) else { return false }
-        let row = CVPixelBufferGetBytesPerRow(depth)
-        var meters = [Float](repeating: 0, count: w * h)
-        var mask = [UInt8](repeating: 0, count: w * h)
-        let k = frame.camera.intrinsics
-        let imageWidth = Float(CVPixelBufferGetWidth(frame.capturedImage))
-        let s = Float(w) / imageWidth
-        let fx = k[0][0] * s, fy = k[1][1] * s, cx = k[2][0] * s, cy = k[2][1] * s
-        let t = frame.camera.transform
+    /// Prépare la prise (copies légères) et la confie à l'écrivain, hors du fil de l'écran.
+    private func capture(_ frame: ARFrame, box: ObjectBox) -> Bool {
+        guard let draft, let depth = Self.depthFrame(from: frame) else {
+            refuse("pas de profondeur", hint: "Je ne mesure rien : rapproche-toi")
+            return false
+        }
+        // L'objet doit être dans le cadre : assez de points mesurés dans la boîte.
         var inside = 0
-        for j in 0..<h {
-            let line = base.advanced(by: j * row).assumingMemoryBound(to: Float32.self)
-            for i in 0..<w {
-                let d = line[i]
-                meters[j * w + i] = d
-                guard d.isFinite, d > 0 else { continue }
-                // Point de la carte de profondeur → monde (caméra ARKit : regarde vers -z, y en haut).
-                let pc = SIMD4<Float>((Float(i) - cx) / fx * d, -(Float(j) - cy) / fy * d, -d, 1)
-                let pw = t * pc
-                let p = SIMD3(pw.x, pw.y, pw.z)
-                if p.y > c.y + 0.003, simd_distance(p, c) < radius {
-                    mask[j * w + i] = 255
-                    inside += 1
-                }
+        for j in stride(from: 0, to: depth.camera.height, by: 4) {
+            for i in stride(from: 0, to: depth.camera.width, by: 4) {
+                if let p = depth.point(i, j), box.contains(p, above: 2) { inside += 1 }
             }
         }
-        // Presque rien dans la zone : l'objet n'est pas dans le cadre, la photo ne sert pas.
-        guard inside > w * h / 100 else {
-            hint = "Garde l'objet au centre de l'écran"
+        guard inside >= 20 else {
+            refuse("objet hors du cadre", hint: "Garde l'objet au centre de l'écran")
             return false
         }
-        let name = String(format: "%04d", index)
-        do {
-            try jpeg.write(to: photos.appending(path: "\(name).jpg"))
-            try meters.withUnsafeBytes { try Data($0).write(to: photos.appending(path: "\(name).depth")) }
-            try Data(mask).write(to: photos.appending(path: "\(name).mask"))
-            // Gravité dans le repère de l'appareil (CoreMotion), en g, pour aider à relier les photos.
-            let g = simd_mul(simd_inverse(t), SIMD4<Float>(0, -1, 0, 0))
-            let meta = StoredSamples.Meta(depthWidth: w, depthHeight: h, gravity: [Double(g.y), Double(-g.x), Double(g.z)])
-            try JSONEncoder().encode(meta).write(to: photos.appending(path: "\(name).json"))
-        } catch {
-            return false
+        let res = frame.camera.imageResolution
+        let cam = Self.camera(of: frame, width: Int(res.width), height: Int(res.height))
+        let down = Vec3(0, 0, -1)
+        var shot = ScanTake.Shot(index: photoCount, time: Date().timeIntervalSince(started), camera: cam,
+                                 depthWidth: depth.camera.width, depthHeight: depth.camera.height, tracking: "normal",
+                                 gravityARKit: [down.dot(cam.right), down.dot(cam.up), down.dot(cam.back)],
+                                 message: hint)
+        if let g = motion.deviceMotion?.gravity { shot.gravityMotion = [g.x, g.y, g.z] }
+        take?.shots.append(shot)
+        writing = true
+        let photos = draft.appending(path: "Photos", directoryHint: .isDirectory)
+        let job = TakeWriter.Job(image: PixelBufferBox(frame.capturedImage), depth: depth.depth, confidence: depth.confidence,
+                                 folder: photos, name: shot.baseName)
+        let writer = self.writer
+        let count = photoCount + 1
+        Task { [weak self] in
+            let ok = await writer.write(job)
+            guard let self else { return }
+            self.writing = false
+            if !ok { ForgeLog.write("Scan libre : écriture de la prise \(job.name) ratée") }
+            if count % 20 == 0 { self.saveTake() }
         }
         return true
     }
 
-    // MARK: Reconstruction
+    private func saveTake() {
+        guard let take, let draft else { return }
+        try? take.write(to: draft.appending(path: "Photos", directoryHint: .isDirectory))
+    }
 
+    // MARK: Fin
+
+    /// Ce qui manque encore (vide si le scan est assez complet).
+    public var missing: [String] {
+        var list = coverage?.weaknesses ?? ["Rien n'a encore été vu"]
+        if photoCount < 20 { list.insert("Encore quelques photos (\(photoCount) sur 20 au moins)", at: 0) }
+        return list
+    }
+
+    public var canFinish: Bool { photoCount >= 20 }
+
+    /// Termine le tour et lance le calcul.
     public func finish() {
-        guard let folder, photoCount >= 20 else {
+        guard draft != nil, canFinish else {
             hint = "Encore quelques photos : tourne autour de l'objet"
             return
         }
         timer?.invalidate()
-        if let frame = view?.session.currentFrame, let c = center {
-            lidarMesh = Self.lidarMesh(from: frame, center: c, radius: radius)
+        if let frame = view?.session.currentFrame, let box {
+            lidarMesh = Self.lidarMesh(from: frame, box: box)
         }
         finalCoverage = coverage
         view?.session.pause()
+        motion.stopDeviceMotionUpdates()
+        saveTake()
+        ForgeLog.write("Scan libre : fin du tour, \(photoCount) photos, note \(coverage?.score ?? 0)")
+        reconstruct()
+    }
+
+    /// Relance le calcul sur les photos gardées, sans refaire le tour.
+    public func retry() {
+        guard draft != nil else { return }
+        ForgeLog.write("Scan libre : relance du calcul")
+        reconstruct()
+    }
+
+    private func reconstruct() {
+        guard let draft, let take else { return }
         phase = .reconstructing(0)
-        let output = folder.appending(path: "piece.usdz")
-        let samples = StoredSamples(folder: folder.appending(path: "Photos", directoryHint: .isDirectory), count: photoCount)
-        ForgeLog.write("Scan libre : reconstruction de \(photoCount) photos")
+        let output = draft.appending(path: "piece.usdz")
+        let photos = draft.appending(path: "Photos", directoryHint: .isDirectory)
+        let samples = StoredSamples(folder: photos, take: take)
+        let keep = keepTake
         task = Task { [weak self] in
+            // Attendre la dernière écriture.
+            while self?.writing == true { try? await Task.sleep(for: .milliseconds(100)) }
+            if keep, self?.keptTake == nil, let kept = try? ScanDrafts.keepTake(from: photos) { self?.keptTake = kept }
             do {
                 var config = PhotogrammetrySession.Configuration()
                 config.sampleOrdering = .unordered
@@ -296,55 +419,64 @@ public final class FreeScanner {
                     case .requestProgress(_, let fraction):
                         self?.phase = .reconstructing(fraction)
                     case .requestComplete:
-                        self?.phase = .done(output)
+                        self?.succeeded(output)
                     case .requestError(_, let error):
                         ForgeLog.write("Scan libre : reconstruction en erreur : \(error)")
-                        self?.fallBackToLidar(folder: folder, reason: error.localizedDescription)
+                        self?.fallBackToLidar(reason: error.localizedDescription)
                     case .processingCancelled:
-                        self?.phase = .failed("Reconstruction annulée.")
+                        self?.phase = .failed("Calcul interrompu. Tes photos sont gardées : « Relancer » le reprend.")
                     default:
                         break
                     }
                 }
-                if case .reconstructing = self?.phase { self?.phase = .done(output) }
+                if case .reconstructing = self?.phase { self?.succeeded(output) }
             } catch {
                 ForgeLog.write("Scan libre : reconstruction impossible : \(error)")
-                self?.fallBackToLidar(folder: folder, reason: error.localizedDescription)
+                self?.fallBackToLidar(reason: error.localizedDescription)
             }
         }
     }
 
+    private func succeeded(_ url: URL) {
+        phase = .done(url)
+        if let draft { ScanDrafts.dropPhotos(of: draft) }
+    }
+
     /// Le recalcul des photos a échoué : on rend quand même la pièce, tirée du maillage LiDAR.
-    private func fallBackToLidar(folder: URL, reason: String) {
-        guard let mesh = lidarMesh, mesh.triangles.count >= 50 else {
-            phase = .failed("Reconstruction impossible : \(reason)")
+    private func fallBackToLidar(reason: String) {
+        let message = "Le calcul n'a pas abouti (\(reason)). Tes photos sont gardées : « Relancer » le reprend."
+        guard let draft, let mesh = lidarMesh, mesh.triangles.count >= 50 else {
+            phase = .failed(message)
             return
         }
         let cleaned = ScanCleanup.removingTable(from: mesh) ?? mesh.placedOnBed()
-        let url = folder.appending(path: "piece-lidar.stl")
+        let url = draft.appending(path: "piece-lidar.stl")
         do {
             try MeshExporter.binarySTL(cleaned, header: "Forge LiDAR").write(to: url)
             usedLidarOnly = true
             phase = .done(url)
         } catch {
-            phase = .failed("Reconstruction impossible : \(reason)")
+            phase = .failed(message)
         }
     }
 
-    /// Triangles du maillage LiDAR dans la zone de l'objet, au-dessus de la table (mm, z en haut).
-    static func lidarMesh(from frame: ARFrame, center c: SIMD3<Float>, radius: Float) -> Mesh {
+    /// Triangles du maillage LiDAR dans la boîte de l'objet (mm, z en haut), avec un peu de table.
+    static func lidarMesh(from frame: ARFrame, box: ObjectBox) -> Mesh {
+        var wide = box
+        wide.halfU += 10
+        wide.halfV += 10
         var mesh = Mesh()
         for case let anchor as ARMeshAnchor in frame.anchors {
             let g = anchor.geometry
             let t = anchor.transform
             let vb = g.vertices
             let vptr = vb.buffer.contents()
-            var world: [SIMD3<Float>] = []
+            var world: [Vec3] = []
             world.reserveCapacity(vb.count)
             for i in 0..<vb.count {
                 let v = vptr.advanced(by: vb.offset + vb.stride * i).assumingMemoryBound(to: Float.self)
                 let w = t * SIMD4<Float>(v[0], v[1], v[2], 1)
-                world.append(SIMD3(w.x, w.y, w.z))
+                world.append(mm(SIMD3(w.x, w.y, w.z)))
             }
             let f = g.faces
             guard f.indexCountPerPrimitive == 3 else { continue }
@@ -356,12 +488,11 @@ public final class FreeScanner {
                     idx[k] = f.bytesPerIndex == 4 ? Int(fptr.load(fromByteOffset: o, as: UInt32.self))
                                                   : Int(fptr.load(fromByteOffset: o, as: UInt16.self))
                 }
-                let p = idx.map { world[$0] }
-                let centroid: SIMD3<Float> = (p[0] + p[1] + p[2]) / 3
-                // On garde un peu de table : elle sert à retrouver le plan et sera retirée.
-                guard simd_distance(centroid, c) < radius * 1.1, centroid.y > c.y - 0.01 else { continue }
+                let a = world[idx[0]], b = world[idx[1]], c = world[idx[2]]
+                let centroid: Vec3 = (a + b + c) / 3
+                guard wide.contains(centroid, above: -8) else { continue }
                 let base = mesh.vertices.count
-                mesh.vertices += p.map { mm($0) }
+                mesh.vertices += [a, b, c]
                 mesh.triangles.append(Triangle(base, base + 1, base + 2))
             }
         }
@@ -370,91 +501,212 @@ public final class FreeScanner {
 
     // MARK: Outils
 
+    /// Carte de profondeur du LiDAR (avec confiance) et sa caméra, en repère GeometryKit.
+    static func depthFrame(from frame: ARFrame) -> DepthFrame? {
+        guard let data = frame.smoothedSceneDepth ?? frame.sceneDepth else { return nil }
+        let map = data.depthMap
+        let w = CVPixelBufferGetWidth(map), h = CVPixelBufferGetHeight(map)
+        var depth = [Float](repeating: 0, count: w * h)
+        CVPixelBufferLockBaseAddress(map, .readOnly)
+        if let base = CVPixelBufferGetBaseAddress(map) {
+            let row = CVPixelBufferGetBytesPerRow(map)
+            for j in 0..<h {
+                let line: UnsafeMutablePointer<Float32> = base.advanced(by: j * row).assumingMemoryBound(to: Float32.self)
+                for i in 0..<w { depth[j * w + i] = line[i] }
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(map, .readOnly)
+        var confidence: [UInt8]?
+        if let conf = data.confidenceMap, CVPixelBufferGetWidth(conf) == w, CVPixelBufferGetHeight(conf) == h {
+            var c = [UInt8](repeating: 0, count: w * h)
+            CVPixelBufferLockBaseAddress(conf, .readOnly)
+            if let base = CVPixelBufferGetBaseAddress(conf) {
+                let row = CVPixelBufferGetBytesPerRow(conf)
+                for j in 0..<h {
+                    let line: UnsafeMutablePointer<UInt8> = base.advanced(by: j * row).assumingMemoryBound(to: UInt8.self)
+                    for i in 0..<w { c[j * w + i] = line[i] }
+                }
+            }
+            CVPixelBufferUnlockBaseAddress(conf, .readOnly)
+            confidence = c
+        }
+        let res = frame.camera.imageResolution
+        let cam = camera(of: frame, width: Int(res.width), height: Int(res.height)).resized(width: w, height: h)
+        return DepthFrame(camera: cam, depth: depth, confidence: confidence)
+    }
+
+    /// Point (mm, z en haut) mesuré par le LiDAR sous le doigt : moyenne des mesures autour.
+    static func depthPoint(at screenPoint: CGPoint, in view: ARView, frame: ARFrame, depth: DepthFrame) -> Vec3? {
+        guard view.bounds.width > 0, view.bounds.height > 0 else { return nil }
+        let orientation = view.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait
+        let toView = frame.displayTransform(for: orientation, viewportSize: view.bounds.size)
+        let normalized = CGPoint(x: screenPoint.x / view.bounds.width, y: screenPoint.y / view.bounds.height)
+        let image = normalized.applying(toView.inverted())
+        guard (0...1).contains(image.x), (0...1).contains(image.y) else { return nil }
+        let w = depth.camera.width, h = depth.camera.height
+        let px = min(max(Int(image.x * CGFloat(w)), 0), w - 1)
+        let py = min(max(Int(image.y * CGFloat(h)), 0), h - 1)
+        var points: [Vec3] = []
+        for j in max(py - 2, 0)...min(py + 2, h - 1) {
+            for i in max(px - 2, 0)...min(px + 2, w - 1) {
+                if let p = depth.point(i, j) { points.append(p) }
+            }
+        }
+        guard !points.isEmpty else { return nil }
+        return points.reduce(Vec3.zero, +) / Double(points.count)
+    }
+
+    /// Caméra d'une image ARKit, en repère GeometryKit (mm, z en haut).
+    static func camera(of frame: ARFrame, width: Int, height: Int) -> PinholeCamera {
+        let t = frame.camera.transform
+        let k = frame.camera.intrinsics
+        func axis(_ c: SIMD4<Float>) -> Vec3 { Vec3(Double(c.x), Double(-c.z), Double(c.y)) }
+        return PinholeCamera(position: mm(position(t)), right: axis(t.columns.0), up: axis(t.columns.1), back: axis(t.columns.2),
+                             fx: Double(k[0][0]), fy: Double(k[1][1]), cx: Double(k[2][0]), cy: Double(k[2][1]),
+                             width: width, height: height)
+    }
+
     /// ARKit (m, y en haut) → GeometryKit (mm, z en haut).
     static func mm(_ p: SIMD3<Float>) -> Vec3 {
         Vec3(Double(p.x) * 1000, Double(-p.z) * 1000, Double(p.y) * 1000)
     }
 
+    /// GeometryKit (mm, z en haut) → ARKit (m, y en haut).
+    static func ark(_ p: Vec3) -> SIMD3<Float> {
+        SIMD3(Float(p.x / 1000), Float(p.z / 1000), Float(-p.y / 1000))
+    }
+
+    /// Direction GeometryKit → ARKit (sans changement d'échelle).
+    static func arkVector(_ v: Vec3) -> SIMD3<Float> {
+        SIMD3(Float(v.x), Float(v.z), Float(-v.y))
+    }
+
     static func position(_ m: simd_float4x4) -> SIMD3<Float> { SIMD3(m.columns.3.x, m.columns.3.y, m.columns.3.z) }
 
     static func forward(_ m: simd_float4x4) -> SIMD3<Float> { -SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z) }
+
+    /// Reçoit les interruptions et erreurs de la session ARKit.
+    final class Watcher: NSObject, ARSessionDelegate, @unchecked Sendable {
+        let report: @MainActor @Sendable (SessionEvent) -> Void
+        init(report: @escaping @MainActor @Sendable (SessionEvent) -> Void) { self.report = report }
+
+        nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
+            let text = error.localizedDescription
+            let report = self.report
+            Task { @MainActor in report(.failed(text)) }
+        }
+
+        nonisolated func sessionWasInterrupted(_ session: ARSession) {
+            let report = self.report
+            Task { @MainActor in report(.interrupted) }
+        }
+
+        nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+            let report = self.report
+            Task { @MainActor in report(.resumed) }
+        }
+    }
+}
+
+/// Image de la caméra confiée à l'écrivain (une seule à la fois).
+struct PixelBufferBox: @unchecked Sendable {
+    let buffer: CVPixelBuffer
+    init(_ buffer: CVPixelBuffer) { self.buffer = buffer }
+}
+
+/// Écrit les prises sur le disque, hors du fil de l'écran.
+actor TakeWriter {
+    struct Job: Sendable {
+        var image: PixelBufferBox
+        var depth: [Float]
+        var confidence: [UInt8]?
+        var folder: URL
+        var name: String
+    }
+
+    private let context = CIContext()
+
+    func write(_ job: Job) -> Bool {
+        let image = CIImage(cvPixelBuffer: job.image.buffer)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let jpeg = context.jpegRepresentation(of: image, colorSpace: space, options: [:]) else { return false }
+        do {
+            try jpeg.write(to: job.folder.appending(path: "\(job.name).jpg"))
+            try ScanTake.writeDepth(job.depth, to: job.folder.appending(path: "\(job.name).depth"))
+            if let c = job.confidence { try Data(c).write(to: job.folder.appending(path: "\(job.name).conf")) }
+            return true
+        } catch {
+            return false
+        }
+    }
 }
 
 /// Photos du scan libre relues depuis le disque une par une, pour ne pas tout garder en mémoire.
+/// Le masque de l'objet est la boîte projetée dans la photo.
 struct StoredSamples: Sequence, Sendable {
-    struct Meta: Codable, Sendable {
-        var depthWidth: Int
-        var depthHeight: Int
-        var gravity: [Double]
-    }
-
     let folder: URL
-    let count: Int
+    let take: ScanTake
 
     func makeIterator() -> AnyIterator<PhotogrammetrySample> {
         var index = 0
-        let folder = self.folder, count = self.count
+        let folder = self.folder, take = self.take
+        let shots = take.acceptedShots
         return AnyIterator {
-            while index < count {
+            while index < shots.count {
                 defer { index += 1 }
-                if let sample = Self.load(folder: folder, index: index) { return sample }
+                if let sample = Self.load(folder: folder, take: take, shot: shots[index]) { return sample }
             }
             return nil
         }
     }
 
-    static func load(folder: URL, index: Int) -> PhotogrammetrySample? {
-        let name = String(format: "%04d", index)
-        guard let image = CIImage(contentsOf: folder.appending(path: "\(name).jpg")),
-              let metaData = try? Data(contentsOf: folder.appending(path: "\(name).json")),
-              let meta = try? JSONDecoder().decode(Meta.self, from: metaData),
-              let depthData = try? Data(contentsOf: folder.appending(path: "\(name).depth")),
-              let maskData = try? Data(contentsOf: folder.appending(path: "\(name).mask")) else { return nil }
+    static func load(folder: URL, take: ScanTake, shot: ScanTake.Shot) -> PhotogrammetrySample? {
+        let name = shot.baseName
+        guard let image = CIImage(contentsOf: folder.appending(path: "\(name).jpg")) else { return nil }
         let width = Int(image.extent.width), height = Int(image.extent.height)
         guard let rgba = pixelBuffer(width: width, height: height, format: kCVPixelFormatType_32BGRA) else { return nil }
         CIContext().render(image, to: rgba)
-        var sample = PhotogrammetrySample(id: index, image: rgba)
+        var sample = PhotogrammetrySample(id: shot.index, image: rgba)
 
-        let dw = meta.depthWidth, dh = meta.depthHeight
-        if depthData.count == dw * dh * 4, let depth = pixelBuffer(width: dw, height: dh, format: kCVPixelFormatType_DepthFloat32) {
+        let dw = shot.depthWidth, dh = shot.depthHeight
+        if let depthValues = try? ScanTake.readDepth(from: folder.appending(path: "\(name).depth"), count: dw * dh),
+           let depth = pixelBuffer(width: dw, height: dh, format: kCVPixelFormatType_DepthFloat32) {
             CVPixelBufferLockBaseAddress(depth, [])
             if let base = CVPixelBufferGetBaseAddress(depth) {
                 let row = CVPixelBufferGetBytesPerRow(depth)
-                depthData.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
-                    guard let from = src.baseAddress else { return }
-                    let bytes: Int = dw * 4
-                    for j in 0..<dh {
-                        memcpy(base.advanced(by: j * row), from.advanced(by: j * bytes), bytes)
-                    }
+                for j in 0..<dh {
+                    let line: UnsafeMutablePointer<Float32> = base.advanced(by: j * row).assumingMemoryBound(to: Float32.self)
+                    let start: Int = j * dw
+                    for i in 0..<dw { line[i] = depthValues[start + i] }
                 }
             }
             CVPixelBufferUnlockBaseAddress(depth, [])
             sample.depthDataMap = depth
         }
 
-        // Masque à la taille de la photo (agrandi depuis la carte de profondeur).
-        if maskData.count == dw * dh, let mask = pixelBuffer(width: width, height: height, format: kCVPixelFormatType_OneComponent8) {
-            CVPixelBufferLockBaseAddress(mask, [])
-            if let base = CVPixelBufferGetBaseAddress(mask) {
-                let row = CVPixelBufferGetBytesPerRow(mask)
-                let m: [UInt8] = Array(maskData)
-                let lastRow: Int = dh - 1, lastColumn: Int = dw - 1
-                for y in 0..<height {
-                    let line: UnsafeMutablePointer<UInt8> = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
-                    let sy: Int = Swift.min(y * dh / height, lastRow)
-                    let start: Int = sy * dw
-                    for x in 0..<width {
-                        let sx: Int = Swift.min(x * dw / width, lastColumn)
-                        line[x] = m[start + sx]
+        // Masque : la boîte de l'objet projetée dans la photo, à la taille de la photo.
+        if let box = take.box {
+            var cam = shot.camera
+            if cam.width != width || cam.height != height { cam = cam.resized(width: width, height: height) }
+            let values = BoxMask.mask(of: box, in: cam)
+            if let mask = pixelBuffer(width: width, height: height, format: kCVPixelFormatType_OneComponent8) {
+                CVPixelBufferLockBaseAddress(mask, [])
+                if let base = CVPixelBufferGetBaseAddress(mask) {
+                    let row = CVPixelBufferGetBytesPerRow(mask)
+                    for y in 0..<height {
+                        let line: UnsafeMutablePointer<UInt8> = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
+                        let start: Int = y * width
+                        for x in 0..<width { line[x] = values[start + x] }
                     }
                 }
+                CVPixelBufferUnlockBaseAddress(mask, [])
+                sample.objectMask = mask
             }
-            CVPixelBufferUnlockBaseAddress(mask, [])
-            sample.objectMask = mask
         }
 
-        if meta.gravity.count == 3 {
-            sample.gravity = CMAcceleration(x: meta.gravity[0], y: meta.gravity[1], z: meta.gravity[2])
+        // Gravité : celle de CoreMotion seulement (repère de l'appareil), jamais devinée.
+        if let g = shot.gravityMotion, g.count == 3 {
+            sample.gravity = CMAcceleration(x: g[0], y: g[1], z: g[2])
         }
         return sample
     }
@@ -467,7 +719,7 @@ struct StoredSamples: Sequence, Sendable {
     }
 }
 
-/// Vue caméra du scan libre : maillage LiDAR en direct et dôme de points autour de l'objet.
+/// Vue caméra du scan libre : maillage LiDAR en direct, boîte et dôme de points autour de l'objet.
 public struct FreeScanView: UIViewRepresentable {
     let scanner: FreeScanner
     public init(scanner: FreeScanner) { self.scanner = scanner }

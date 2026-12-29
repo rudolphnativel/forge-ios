@@ -378,7 +378,7 @@ struct ProjectDetailView: View {
 
 /// Numéro de la version d'essai du plan de développement, affiché dans les réglages.
 enum AppInfo {
-    static let trialVersion = "v0.021.00"
+    static let trialVersion = "v0.022.00"
 }
 
 /// Réglages : apparence et informations.
@@ -419,6 +419,9 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { BackupView() } label: {
                         Label("Sauvegarder ou restaurer mes projets", systemImage: "externaldrive")
+                    }
+                    NavigationLink { ScansSettingsView() } label: {
+                        Label("Scans : place prise, essais gardés", systemImage: "camera.viewfinder")
                     }
                     NavigationLink { HelpView() } label: {
                         Label("Aide et signaler un problème", systemImage: "questionmark.circle")
