@@ -14,6 +14,8 @@ struct RoomDetailView: View {
     @State private var newName = ""
     @State private var editedWall: Int?
     @State private var confirmDelete = false
+    @State private var addingOpening = false
+    @State private var addingFixture = false
 
     private var room: Room? { building.rooms.first { $0.id == roomID } }
     private var index: Int? { building.rooms.firstIndex { $0.id == roomID } }
@@ -59,7 +61,7 @@ struct RoomDetailView: View {
                 } footer: {
                     Text("Touche un mur pour dire s'il est en façade, une cloison ou collé au voisin, et régler son épaisseur. En gris : estimé ou calculé ; en noir : mesuré.")
                 }
-                Section("Portes et fenêtres") {
+                Section {
                     if room.openings.isEmpty { Text("Aucune trouvée.").foregroundStyle(.secondary) }
                     ForEach(Array(room.openings.enumerated()), id: \.offset) { i, o in
                         LabeledContent("\(o.label.capitalized) · mur \(o.wall + 1)", value: "\(Measure.mm(o.width)) × \(Measure.mm(o.height))")
@@ -70,10 +72,18 @@ struct RoomDetailView: View {
                                 }
                             }
                     }
+                    Button("Ajouter une fenêtre ou une porte oubliée", systemImage: "plus") { addingOpening = true }
+                } header: {
+                    Text("Portes et fenêtres")
+                } footer: {
+                    Text("Au fond d'un mur épais, le relevé rate souvent la fenêtre : ajoute-la, avec la profondeur de l'embrasure.")
                 }
                 Section {
                     let fixtures = room.fixtures ?? []
                     if fixtures.isEmpty { Text("Aucun élément fixe trouvé.").foregroundStyle(.secondary) }
+                    let thickest: Double = building.walls(of: room).map(\.thickness).max() ?? building.wallThickness
+                    let warnings: [String] = fixtures.compactMap { room.nicheWarning($0, wallThickness: thickest) }
+                    ForEach(warnings, id: \.self) { Label($0, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.accent) }
                     ForEach(fixtures) { f in
                         HStack {
                             VStack(alignment: .leading) {
@@ -96,10 +106,11 @@ struct RoomDetailView: View {
                             }
                         }
                     }
+                    Button("Ajouter un élément", systemImage: "plus") { addingFixture = true }
                 } header: {
                     Text("Éléments fixes")
                 } footer: {
-                    Text("Trouvés par le relevé : vérifie-les. Glisse vers la gauche pour retirer ce qui n'existe pas.")
+                    Text("Trouvés par le relevé : vérifie-les. Glisse vers la gauche pour retirer ce qui n'existe pas. Un insert dans la cheminée reste dans le corps de cheminée.")
                 }
                 Section {
                     Button("Renommer", systemImage: "pencil") { newName = room.name; renaming = true }
@@ -116,6 +127,19 @@ struct RoomDetailView: View {
                         setWall(i, wall)
                     }
                     .presentationDetents([.medium, .large])
+                }
+            }
+            .sheet(isPresented: $addingOpening) {
+                AddOpeningSheet(room: room) { kind, wall, offset, width, height, sill, reveal in
+                    building.rooms[index].addOpening(kind, wall: wall, offset: offset, width: width, height: height,
+                                                     sill: sill, reveal: reveal, defaultWalls: building.walls(of: room))
+                    onChange()
+                }
+            }
+            .sheet(isPresented: $addingFixture) {
+                AddFixtureSheet(room: room) { fixture in
+                    building.rooms[index].fixtures = (building.rooms[index].fixtures ?? []) + [fixture]
+                    onChange()
                 }
             }
             .alert("Renommer la salle", isPresented: $renaming) {
@@ -271,6 +295,109 @@ struct RoomCompareSheet: View {
                 ctx.stroke(path, with: .color(color), lineWidth: 3)
             }
             .background(.white, in: .rect(cornerRadius: 12))
+        }
+    }
+}
+
+/// Fenêtre ou porte oubliée (F-90).
+struct AddOpeningSheet: View {
+    let room: Room
+    let onAdd: (Opening.Kind, Int, Double, Double, Double, Double, Double?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind: Opening.Kind = .window
+    @State private var wall = 0
+    @State private var offset = 1000.0
+    @State private var width = 1000.0
+    @State private var height = 1200.0
+    @State private var sill = 900.0
+    @State private var reveal = 0.0
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Quoi", selection: $kind) {
+                    Text("Fenêtre").tag(Opening.Kind.window); Text("Porte").tag(Opening.Kind.door); Text("Passage").tag(Opening.Kind.passage)
+                }
+                .pickerStyle(.segmented)
+                Picker("Sur le mur", selection: $wall) {
+                    ForEach(0..<room.outline.count, id: \.self) { i in Text("Mur \(i + 1) · \(Measure.mm(room.wallLength(i)))").tag(i) }
+                }
+                CentimeterField(label: "Du début du mur au bord", mm: $offset)
+                CentimeterField(label: "Largeur (au mètre, le cadre)", mm: $width)
+                CentimeterField(label: "Hauteur", mm: $height)
+                if kind == .window { CentimeterField(label: "Allège (sol à l'appui)", mm: $sill) }
+                CentimeterField(label: "Profondeur de l'embrasure", mm: $reveal)
+            }
+            .navigationTitle("Ajouter une ouverture")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Ajouter") {
+                        onAdd(kind, wall, offset, width, height, sill, reveal > 0 ? reveal : nil)
+                        dismiss()
+                    }
+                    .disabled(width <= 0 || height <= 0)
+                }
+            }
+        }
+    }
+}
+
+/// Élément fixe ajouté à la main (F-91).
+struct AddFixtureSheet: View {
+    let room: Room
+    let onAdd: (Fixture) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind: Fixture.Kind = .chimneyBreast
+    @State private var wall = 0
+    @State private var along = 1000.0
+    @State private var width = 1400.0
+    @State private var depth = 500.0
+    @State private var height = 2500.0
+    @State private var bottom = 0.0
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Élément", selection: $kind) {
+                    ForEach(Fixture.Kind.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .onChange(of: kind) { preset() }
+                Picker("Contre le mur", selection: $wall) {
+                    ForEach(0..<room.outline.count, id: \.self) { i in Text("Mur \(i + 1) · \(Measure.mm(room.wallLength(i)))").tag(i) }
+                }
+                CentimeterField(label: "Du début du mur au bord", mm: $along)
+                CentimeterField(label: "Largeur", mm: $width)
+                CentimeterField(label: kind == .niche ? "Profondeur dans le mur" : "Profondeur", mm: $depth)
+                CentimeterField(label: "Hauteur", mm: $height)
+                CentimeterField(label: "Bas au-dessus du sol", mm: $bottom)
+            }
+            .navigationTitle("Ajouter un élément")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Ajouter") {
+                        if let f = room.fixture(kind, wall: wall, along: along, width: width, depth: depth, height: height, bottom: bottom) {
+                            onAdd(f)
+                        }
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private func preset() {
+        switch kind {
+        case .chimneyBreast: width = 1400; depth = 500; height = 2500; bottom = 0
+        case .stove: width = 700; depth = 450; height = 700; bottom = 0
+        case .radiator: width = 1000; depth = 120; height = 600; bottom = 150
+        case .niche: width = 600; depth = 300; height = 800; bottom = 900
+        case .tallFurniture: width = 1000; depth = 450; height = 2000; bottom = 0
+        case .stairs: width = 900; depth = 3000; height = 2700; bottom = 0
+        case .other: width = 600; depth = 400; height = 1000; bottom = 0
         }
     }
 }

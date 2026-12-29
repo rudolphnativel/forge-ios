@@ -68,6 +68,16 @@ struct PlanView: View {
                 ctx.fill(path(Contour([s0 - nrm * 20, s1 - nrm * 20, s1 + nrm * (t + 20), s0 + nrm * (t + 20)])),
                          with: .color(o.kind == .window ? .blue.opacity(0.35) : .white))
             }
+            for f in r.fixtures ?? [] {
+                let shape = path(f.footprint)
+                if f.kind == .niche {
+                    ctx.fill(shape, with: .color(.white))
+                    ctx.stroke(shape, with: .color(.gray), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                } else {
+                    ctx.fill(shape, with: .color(f.confirmed ? Color.orange.opacity(0.35) : Color.gray.opacity(0.3)))
+                    ctx.stroke(shape, with: .color(f.confirmed ? .orange : .gray), lineWidth: 1)
+                }
+            }
             let c = p(r.outline.centroid)
             let s = r.outline.size
             ctx.draw(Text(r.name).font(.caption.bold()).foregroundStyle(.black), at: CGPoint(x: c.x, y: c.y - 8))
