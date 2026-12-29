@@ -93,6 +93,7 @@ struct DoorReplacementView: View {
             }
             TextField("Matière avant", text: Binding(get: { r.materialBefore }, set: { building.facades?[index].replacement?.materialBefore = $0 }))
             TextField("Matière après", text: Binding(get: { r.materialAfter }, set: { building.facades?[index].replacement?.materialAfter = $0 }))
+            TextField("Couleur avant", text: Binding(get: { r.colorBefore ?? "" }, set: { building.facades?[index].replacement?.colorBefore = $0.isEmpty ? nil : $0 }))
             TextField("Couleur après", text: Binding(get: { r.colorAfter }, set: { building.facades?[index].replacement?.colorAfter = $0 }))
             Button("Enregistrer") {
                 building.facades?[index].replacement?.width = widthCm.map { $0 * 10 }
@@ -104,7 +105,8 @@ struct DoorReplacementView: View {
                let warning = building.facades?[index].replacement?.fitWarning(bayWidth: bay.width, bayHeight: bay.height) {
                 Label(warning, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Theme.accent)
             }
-            Text(r.isIdentical ? "Même matière : peut-être à l'identique, vérifie aussi la couleur et le modèle." : "\(r.materialBefore) vers \(r.materialAfter.lowercased()) : ce n'est pas un remplacement à l'identique.")
+            let diffs = r.differences(colorBefore: r.colorBefore ?? r.colorAfter)
+            Text(diffs.isEmpty ? "À l'identique : oui" : "À l'identique : non (\(diffs.joined(separator: " ; ")))")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(14)

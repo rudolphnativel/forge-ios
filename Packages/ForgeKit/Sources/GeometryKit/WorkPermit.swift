@@ -139,6 +139,8 @@ public struct OpeningReplacement: Codable, Sendable, Equatable {
     public var materialBefore: String
     public var materialAfter: String
     public var colorAfter: String
+    /// Couleur de la porte d'avant (« marron »), pour la notice. Optionnel pour relire les anciennes fiches.
+    public var colorBefore: String?
 
     public init(productPhoto: String, productPhotoSize: Vec2, materialBefore: String = "Bois", materialAfter: String = "Aluminium", colorAfter: String = "Gris anthracite") {
         self.productPhoto = productPhoto; self.productPhotoSize = productPhotoSize
@@ -156,7 +158,7 @@ public struct OpeningReplacement: Codable, Sendable, Equatable {
     }
 
     /// Bois vers alu, ou une autre couleur : ce n'est pas à l'identique.
-    public var isIdentical: Bool { materialBefore.lowercased() == materialAfter.lowercased() }
+    public var isIdentical: Bool { differences(colorBefore: colorBefore ?? colorAfter).isEmpty }
 }
 
 extension Facade {

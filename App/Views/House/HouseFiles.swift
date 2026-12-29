@@ -68,8 +68,11 @@ enum HouseExportLock {
 /// Bouton de partage d'un fichier de maison : Face ID d'abord, puis la feuille de partage.
 struct HouseShareButton: View {
     let title: String
-    let file: URL
-    var prominent = true
+    let files: [URL]
+
+    init(title: String, file: URL) { self.title = title; self.files = [file] }
+    init(title: String, files: [URL]) { self.title = title; self.files = files }
+
     @State private var showShare = false
     @State private var refused = false
 
@@ -82,7 +85,7 @@ struct HouseShareButton: View {
             Label(title, systemImage: "square.and.arrow.up")
         }
         .buttonStyle(.glassProminent)
-        .sheet(isPresented: $showShare) { ShareSheet(items: [file]) }
+        .sheet(isPresented: $showShare) { ShareSheet(items: files) }
         .alert("Export annulé", isPresented: $refused) {
             Button("OK", role: .cancel) {}
         } message: {

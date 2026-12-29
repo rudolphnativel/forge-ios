@@ -158,6 +158,8 @@ public struct Building: Codable, Sendable, Equatable {
     var trashed: [TrashedRoom]?
     /// Façades photographiées (F-94).
     public var facades: [Facade]?
+    var precedentList: [Precedent]?
+    var dossierPhotoFiles: [String: String]?
 
     public init(name: String = "Ma maison", rooms: [Room] = [], wallThickness: Double = 200, measured: [String: Double] = [:]) {
         self.name = name; self.rooms = rooms; self.wallThickness = wallThickness; self.measured = measured
