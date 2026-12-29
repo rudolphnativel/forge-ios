@@ -1,9 +1,9 @@
 # Spécification : Forge
-État : validée par le client le 27/12/2026 ; complément du 27/12 à 18 h 30 : création libre (F-55), demandée par le client (« tout est verrouillé ») (il a demandé d'avancer sans l'attendre : journée type 1 à 8 acceptée telle quelle, questions ouvertes tranchées par les recommandations et notées en hypothèses) ; complément du 28/12 (1 h 40) : création libre de bout en bout et app sans fonctions à moitié faites (F-56 à F-67, signature S6), tranché par les recommandations sur délégation du client (« valide toi-même »), à relire par lui ; complément du 29/12 : le scan fiable (F-68 à F-84, signature S7), après audit du scan, tranché par les recommandations sur délégation du client, à relire par lui ; 29/12 01 h 44 : le client a répondu aux trois questions du scan (copie régulière, pied à coulisse, essai sur trois objets)
+État : validée par le client le 27/12/2026 ; complément du 27/12 à 18 h 30 : création libre (F-55), demandée par le client (« tout est verrouillé ») (il a demandé d'avancer sans l'attendre : journée type 1 à 8 acceptée telle quelle, questions ouvertes tranchées par les recommandations et notées en hypothèses) ; complément du 28/12 (1 h 40) : création libre de bout en bout et app sans fonctions à moitié faites (F-56 à F-67, signature S6), tranché par les recommandations sur délégation du client (« valide toi-même »), à relire par lui ; complément du 29/12 : le scan fiable (F-68 à F-84, signature S7), après audit du scan, tranché par les recommandations sur délégation du client, à relire par lui ; 29/12 01 h 44 : le client a répondu aux trois questions du scan (copie régulière, pied à coulisse, essai sur trois objets) ; complément du 29/12 matin : la maison relevée et revue en 3D, l'extérieur, les règles du dossier revues, la pièce qui ne chauffe plus (F-85 à F-102), tranché par les recommandations, à relire par le client ; 29/12 11 h 50 : ses deux projets (porte alu, lucarnes gerbières), murs mitoyens, “chaude” = erreur de dictée ; 29/12 12 h 10 : deux maisons (Janzé, Saint-Pol-de-Léon), précédents dans la rue (F-111)
 
 ## 1. Résumé
 Forge est une app iPhone (modèles avec LiDAR) qui fabrique des pièces à imprimer en 3D : bouchon d'un trou, cache arraché refait en miroir, copie d'un objet, pièce décrite en français, pièce ajoutée à un objet (bouchon de bouteille, pince, carénage).
-Elle relève aussi une maison pour en tirer des plans cotés, une maquette imprimable et les documents du dossier de mairie. Elle garde ses loisirs : figurine, poupée articulée, personnage animé, décor de jeu vidéo.
+Elle relève aussi une maison pour en tirer des plans cotés, une maquette imprimable et les documents du dossier de mairie : changer une porte, poser des lucarnes, ajouter un porche ou un garage, avec la photo avant et après. Elle garde ses loisirs : figurine, poupée articulée, personnage animé, décor de jeu vidéo.
 Pour qui : le client d'abord, puis bricoleurs, garagistes, carrossiers et artisans, par abonnement.
 Ce qui la rend différente : l'IA remplit une fiche et le moteur construit aux cotes ; l'app dit honnêtement ce que vaut son scan ; et elle ne s'arrête pas au fichier : elle demande « ça rentre ? » et corrige jusqu'à ce que la pièce s'emboîte.
 
@@ -30,7 +30,8 @@ Idées signature (validées par le client le 27/12) :
 - Sur 10 trous de 15 à 80 mm sur surface plate, 8 bouchons s'emboîtent au premier essai (après la plaque test de l'imprimante).
 - 70 % des pièces déclarées « Pile » au plus tard au 2e essai.
 - Miroir et Copier vont au bout sur 3 objets réels sur 3 avec l'iPhone du client.
-- Une maison relevée sur 2 niveaux donne un plan coté dont les cotes confirmées sont toutes en noir.
+- Une maison relevée sur 2 niveaux donne un plan coté dont les cotes confirmées sont toutes en noir ou marquées « déduite ».
+- Le dossier de la porte d'entrée sort avec ses pièces (plan de situation, façade avant et après, photos de près et de loin) sans retouche à la main.
 - Aucun envoi vers l'IA en ligne sans accord affiché.
 
 **Vente ou adoption.**
@@ -58,7 +59,7 @@ Idées signature (validées par le client le 27/12) :
 | Partie | Décrite ou exclue | Fonctionnalités |
 |---|---|---|
 | Découverte et premier usage | décrite | F-01, F-02, F-03 |
-| Cœur du service : scan | décrite ; le scan fiable (F-68 à F-84) remplace la dépendance externe X-SCAN depuis le 29/12 | F-04, F-05, F-06, F-07, F-68 à F-84 |
+| Cœur du service : scan | décrite ; le scan fiable (F-68 à F-84) remplace la dépendance externe X-SCAN depuis le 29/12 ; le scan qui ne chauffe plus (F-97) ajouté le 29/12 matin, priorité baissée à 11 h 47 (« chaude » était une erreur de dictée) ; le scan de la pièce seule qui ne marche pas relève de F-68 à F-84 | F-04, F-05, F-06, F-07, F-68 à F-84, F-97 |
 | Cœur du service : Combler, Réparer, Miroir, Copier, Créer | décrite | F-08, F-09, F-10, F-11, F-12 |
 | Cœur du service : Ajouter à un objet | décrite | F-13, F-14, F-15 |
 | Cœur du service : Création libre | décrite | F-55, F-56, F-57, F-58, F-59, F-60, F-61, F-62, F-63, F-64, F-65, F-66 |
@@ -66,7 +67,8 @@ Idées signature (validées par le client le 27/12) :
 | Cœur du service : boucle « ça rentre ? » et impression | décrite | F-16 à F-25 |
 | Cœur du service : carnet du véhicule | décrite | F-26 |
 | Cœur du service : IA locale et IA en ligne | décrite | F-27, F-28 |
-| Bâtiment (relevé, plans, maquette, extension, maison neuve, terrain, documents du dossier) | décrite | F-29 à F-34, F-52, F-53 |
+| Bâtiment (relevé par niveau, niveaux empilés, revue en 3D, fiche de salle, murs, ouvertures, éléments fixes, plans, maquette, extension, maison neuve, terrain, règles et documents du dossier) | décrite ; complément du 29/12 matin (F-85 à F-91, F-96, F-98, F-100 à F-102) ; relecture du 29/12 : calcul des surfaces à part (F-108) ; 29/12 12 h 10 : plusieurs bâtiments par utilisateur, un projet maison chacun (F-29) ; aspect des murs en évolution | F-29 à F-34, F-52, F-53, F-85, F-86, F-87, F-88, F-89, F-90, F-91, F-96, F-98, F-100, F-101, F-102, F-108 |
+| Extérieur, projets de mairie et photos du dossier (façade sur rue, porte, lucarnes, règles du PLU, formalité et pièces, vues sur le voisin, maison sur la parcelle, portes de la rue) | décrite (complément du 29/12 matin ; 29/12 11 h 50 : porte alu et lucarnes gerbières du client ; 29/12 12 h 10 : deux maisons, Saint-Pol-de-Léon pour la porte, Janzé pour les lucarnes, toutes deux en secteur des Bâtiments de France ; précédents dans la rue, F-111) ; jamais de tour complet de la maison (côtés mitoyens) ; aspect des murs en évolution | F-53, F-93, F-94, F-95, F-99, F-101, F-103, F-104, F-105, F-106, F-107, F-109, F-110, F-111 |
 | Loisirs (personne ou animal, poupée, décor de jeu vidéo) | décrite ; Photo vers 3D exclu (refusé) | F-35, F-36, F-37 |
 | Contenus et données (projets, versions, sauvegarde) | décrite | F-38, F-39 |
 | Comptes, profils et droits | décrite | F-41 (et Mon atelier F-16) |
@@ -76,7 +78,7 @@ Idées signature (validées par le client le 27/12) :
 | Messages et notifications | décrite | F-44 |
 | Page de vente, premiers clients, lancement, fidélisation | décrite ; site web public exclu (refusé) | F-45 |
 | Administration et statistiques (console du client sur Hostinger) | décrite | F-51, F-46, F-47 |
-| Services extérieurs (DeepSeek, envoi de mails du client, cadastre, règlement de la commune) | décrite | F-51, F-28, F-41, F-44, F-53 |
+| Services extérieurs (DeepSeek, envoi de mails du client, cadastre, règlement de la commune, servitudes d'urbanisme) | décrite | F-51, F-28, F-41, F-44, F-53, F-106 |
 | Sécurité et sauvegardes | décrite | F-39, F-48 |
 | Obligations légales et droits des tiers | décrite | F-49 |
 | Affichage sur téléphone | décrite ; iPad, ordinateur et montre exclus | F-50 |
@@ -108,14 +110,27 @@ Idées signature (validées par le client le 27/12) :
 4. Aperçu posé sur le vrai goulot → message « Usage court » → export.
 Variantes : pince de paquet de chips avec la seule largeur du paquet ; carénage de robot (F-14).
 
-### P4. Relever ma maison, puis plans, maquette et documents du dossier
-1. Fabriquer → « Ma maison, un bâtiment » → Relever : une salle, un niveau ou plusieurs niveaux.
-2. Salle par salle ; « Salle suivante », « Changer de niveau », « Terminer ».
-3. Plan assemblé par niveau, onglets de niveaux en bas.
-4. « Vérifier les cotes » : une cote par écran, garder, taper ou dicter.
-5. Extérieur et terrain : dimensions, toit en cartes, hauteurs ; parcelle et règlement de la commune tirés des données publiques, ou capture importée (F-53).
-6. Résultat : plans, surfaces, volume. Actions : « Maquette à imprimer », « Imaginer une extension », « Décor de jeu », « Documents du dossier ». Une maison neuve part de « Imaginer une maison neuve » et du terrain.
-7. Documents du dossier : 3 questions → type de dossier probable → liste des documents → relecteur de forme → relecture et case « J'ai vérifié ce plan » → export d'un document à l'échelle par fichier.
+### P4. Relever ma maison, la revoir en 3D, puis plans, photos et documents du dossier
+1. Plus → « Ma maison, un bâtiment » → « Relever ma maison » (gros bouton) ou « Relever une seule salle » (plus petit).
+2. « Quel niveau ? » (Cave, Rez-de-chaussée, 1er, 2e, Combles). Sur le seuil de chaque salle, l'utilisateur dit ce qu'elle contient : « Salon, deux fenêtres, une cheminée, une niche » (F-90).
+3. Il longe les murs ; à la porte, il touche « Salle suivante » et l'app raccroche la salle à la précédente (elle ne changera de salle seule qu'après l'essai sur l'iPhone, F-85). Avant de quitter une salle : « Ce que je n'ai pas vu » et « J'y retourne ». iPhone trop chaud : pause utile, avec une cote à prendre au mètre (F-97). Coupure : « Reprendre » (F-98).
+4. « J'ai fini ce niveau » → « Relever un autre niveau » : il relève l'escalier en haut et en bas pour caler les niveaux (F-86) → « Voir en 3D ».
+5. En 3D, il tourne la maison et touche un mur, une fenêtre, une cheminée : ses cotes s'affichent ; « Corriger » ouvre le plan à plat (F-87). Là : épaisseur de chaque mur (une porte filmée des deux côtés la donne), fenêtre oubliée, cheminée et insert, radiateur, niche, mur mitoyen (F-89, F-90, F-91, F-101). L'app ne demande jamais de faire le tour de la maison dehors. Toucher une salle ouvre sa fiche : renommer, relever à nouveau, supprimer (F-88).
+6. « Vérifier les cotes » : une cote par écran, garder, taper ou dicter. « Près d'un seuil » liste les murs à mesurer en premier (F-100).
+7. Terrain (F-53), maison posée et orientée sur la parcelle (F-110), puis « Photos de la maison » : le viseur remplit les cases (près, loin, façade sur rue) et pose chaque endroit de prise sur le plan (F-93).
+8. Résultat : plans, surface de plancher et emprise au sol expliquées, volume (F-31, F-96). Actions : « Maquette à imprimer », « Imaginer une extension » (garage, porche, agrandissement), « Décor de jeu », « Fabriquer une pièce ici » sur une niche (F-102), « Documents du dossier ». Une maison neuve part de « Imaginer une maison neuve » et du terrain.
+9. Documents du dossier : 3 questions → type de dossier probable avec sa source → liste des documents → relecteur de forme → relecture et case « J'ai vérifié ce plan » → export (documents demandés seulement, photos sans position ; « Maison complète » sous Face ID, F-99).
+10. Travaux finis : « Photo après » reprise au même endroit que la photo « avant » (F-93).
+
+### P4 bis. Changer ma porte / poser des lucarnes : du relevé de façade au dossier
+1. Mes projets → le bâtiment concerné (un projet maison par bâtiment ; pour le client : Saint-Pol-de-Léon pour la porte, Janzé pour les lucarnes) → « Un projet pour la mairie » → « Changer une porte ou une fenêtre » · « Lucarnes sur le toit » · « Porche ou garage » · « Agrandir ».
+2. Adresse : parcelle, zone, et secteur protégé ; « je ne sais pas » : l'app cherche à partir de l'adresse (F-53, F-106). Maison posée sur la parcelle (F-110).
+3. Façade sur rue : photo depuis le trottoir d'en face, 4 coins ajustés, deux cotes au mètre (largeur de la porte, hauteur jusqu'au linteau) → façade à plat cotée (F-94). Côté collé au voisin : « Mur mitoyen », aucune photo demandée (F-101).
+4. Porte : toucher la baie, importer la photo du magasin, pointer ses 4 coins, cotes du produit, matière, couleur ; la porte se pose dans la baie, l'écart de cotes est signalé (F-103).
+5. Lucarnes : dans les combles, pente prise en posant l'iPhone sur le rampant, fenêtres de toit relevées depuis le mur mitoyen (F-109) ; choisir celles à remplacer ; la lucarne est proposée sur l'axe de la baie du dessous, réglée aux cotes (F-104). Règles du PLU saisies contrôlées (F-105) ; vues sur le voisin (F-107).
+6. Avant / après d'un geste (F-95), photos de près et de loin (F-93).
+7. Les portes de la rue (surtout en secteur protégé) : photos, depuis la rue, des menuiseries semblables (en face, bout de rue, voisine) ; pour chacune, flèche sur le plan de situation, numéro de rue facultatif, « Autorisée en mairie ? », date si connue ; Forge prépare la phrase de la notice et la planche « Insertion dans la rue » (F-111).
+8. « Quelle formalité ? » → déclaration préalable probable, cerfa 16702*03, pièces DPC cochées (F-106) → documents, relecture, case « J'ai vérifié ce plan », export (F-34).
 
 ### P5. Demander l'aide de l'IA en ligne
 1. Dans Réparer, Créer, Ajouter ou Bâtiment, l'IA de l'iPhone dit « Je n'y arrive pas ».
@@ -599,21 +614,21 @@ Variantes : pince de paquet de chips avec la seule largeur du paquet ; carénage
 ### Bâtiment
 
 ### F-29 Relever ma maison
-- État : à ajouter (seul le balayage du Décor existe).
+- État : à corriger (une salle à la fois existe ; le relevé complet est jeté, les salles ne sont pas à leur place) ; complément du 29/12 : relevé par niveau F-85, niveaux F-86, revue en 3D F-87, reprise F-98 ; relecture du 29/12 : F-29 est la porte d'entrée (écran et choix) et s'appuie sur F-85.
 - Besoin : relever sa maison entière, sur un ou plusieurs niveaux.
-- Comportement : Bâtiment → Relever → « Une salle / Tout un niveau / Plusieurs niveaux ». Conseils une fois (lumière, portes ouvertes, ne pas quitter l'app). Salle par salle, le type est proposé (« Chambre ? ») ; « Salle suivante », « Changer de niveau », « Terminer ». Suivi perdu : « Retourne dans la cuisine pour reprendre ». Résultat : plan par niveau, volume 3D.
-- Règles et cas limites : le relevé est un brouillon de forme (10 à 20 cm d'erreur) ; épaisseur des murs et extérieur se saisissent. Un relevé peut devenir un décor de jeu.
-- Sécurité : le relevé reste sur l'iPhone.
-- Critères d'acceptation : 3 salles sur 2 niveaux donnent un plan à 2 onglets et 3 salles nommées.
-- Dépend de : F-38
+- Comportement : Bâtiment → « Relever ma maison » (un niveau à la fois, F-85) ou « Relever une seule salle ». Conseils une fois (lumière, portes ouvertes). Le type de salle est proposé (« Chambre ? »). Le relevé complet est gardé (murs, ouvertures, éléments) et se revoit en 3D (F-87).
+- Règles et cas limites : plusieurs bâtiments par utilisateur : chacun est un projet maison à part dans « Mes projets », avec son adresse, son secteur protégé et ses règles saisies. Brouillon de forme (10 à 20 cm d'erreur) ; épaisseurs : F-89 ; mitoyen : F-101 ; extérieur : F-93, F-94. Les anciens relevés s'ouvrent en lecture ; pour la 3D, les relever de nouveau.
+- Sécurité : le relevé reste sur l'iPhone (F-99).
+- Critères d'acceptation : 3 salles d'un niveau, nommées, chacune à sa place : les portes communes coïncident à moins de 10 cm, et l'écart s'affiche dans la fiche du niveau (mode essai) ; deux maisons créées (Janzé, Saint-Pol-de-Léon) s'affichent dans « Mes projets » avec leur ville, et une règle saisie dans l'une n'apparaît pas dans l'autre.
+- Dépend de : F-85, F-38
 - Priorité : indispensable
 - Origine : demandé par le client ; détails : hypothèse
 
 ### F-30 Confirmer les cotes de la maison
-- État : à ajouter.
+- État : à ajouter ; complément du 29/12 : épaisseur de chaque mur (F-89), ouvertures et éléments fixes (F-90, F-91) ; ordre des cotes suivant « Près d'un seuil » (F-100).
 - Besoin : un plan pour la mairie ne peut pas porter des cotes fausses de 15 cm.
-- Comportement : après le relevé, une liste « 12 cotes sur 30 vérifiées » : longueur, largeur et hauteur de chaque salle, portes et fenêtres, épaisseur des murs, dimensions extérieures, hauteurs du toit. Une cote par écran, gros chiffres, valeur scannée pré-remplie ; on la garde, la tape ou la dicte (« deux mètres quarante-cinq »).
-- Règles et cas limites : cote scannée en gris, mesurée en noir ; écart de plus de 10 cm signalé ; une cote mesurée n'est jamais écrasée.
+- Comportement : après le relevé, une liste « 12 cotes sur 30 vérifiées ». Elle compte : par salle, longueur, largeur et hauteur ; par ouverture, largeur, hauteur, allège et embrasure ; une épaisseur par mur ; 3 cotes par élément fixe ; une longueur par façade ; 2 hauteurs par pan de toit. Une cote par écran, gros chiffres, valeur relevée pré-remplie ; on la garde, la tape ou la dicte (« deux mètres quarante-cinq »).
+- Règles et cas limites : couleurs et redessin du plan : partie 7 (*Cotes*) ; écart de plus de 10 cm signalé ; une cote mesurée n'est jamais écrasée, même par un nouveau relevé.
 - Sécurité : rien de particulier.
 - Critères d'acceptation : une cote dictée passe en noir ; un écart de 12 cm affiche l'alerte.
 - Dépend de : F-29
@@ -621,35 +636,35 @@ Variantes : pince de paquet de chips avec la seule largeur du paquet ; carénage
 - Origine : demandé par le client (plans pour la mairie) ; détails : hypothèse
 
 ### F-31 Plans cotés et surfaces
-- État : à ajouter.
+- État : à ajouter ; complément du 29/12 : deux surfaces expliquées (calcul F-108, règles F-96), « Près d'un seuil » (F-100) ; murs à leur épaisseur, ouvertures et éléments fixes dessinés (F-89, F-90, F-91) ; façades relevées : F-94.
 - Besoin : des plans de chaque niveau, lisibles et justes.
-- Comportement : plan coté par niveau (murs, ouvertures, nom et surface de chaque salle), façades, une coupe, toit choisi en cartes avec pente et hauteurs. Toucher un mur pour le corriger, une salle pour la renommer. Compteur « Surface de plancher : 128 m² », détail salle par salle. Sur ordinateur, les plans s'impriment à 100 %.
-- Règles et cas limites : compteur orange au-dessus de 140 m² ; au-dessus de 150 m², dossier arrêté (F-34). Règles de calcul vérifiées avant usage.
+- Comportement : plan coté par niveau (murs à leur épaisseur, ouvertures, cheminées, niches, nom et surface des salles), coupe, façades (F-94), toit avec pente et deux hauteurs par pan, grises tant que non mesurées. Toucher un mur le corrige, une salle ouvre sa fiche (F-88). Surfaces : F-108. Export PDF, A4 ou A3 : plans, coupe, façades au 1/100 ; plan de masse au 1/200 ou 1/500 ; plan coupé à 1 m de haut.
+- Règles et cas limites : une cote mesurée redessine le plan (partie 7) ; marge : F-100 ; architecte au-delà de 150 m² (F-34).
 - Sécurité : rien de particulier.
-- Critères d'acceptation : au 1/100, un mur de 4,25 m mesure 4,25 cm sur le plan imprimé ; le détail de surface liste chaque salle.
-- Dépend de : F-30, F-47 (mise à jour des seuils)
+- Critères d'acceptation : une cote relevée de 4,10 m tapée 4,25 m : le mur s'allonge et affiche 4,25 m ; l'aperçu du PDF affiche « 1/100 » ; un mur d'1 m y paraît dix fois plus épais qu'une cloison de 10 cm.
+- Dépend de : F-30, F-47 (mise à jour des seuils), F-89, F-90, F-91, F-108
 - Priorité : indispensable
 - Origine : demandé par le client ; détails : hypothèse
 
 ### F-32 Maquette imprimable de la maison
-- État : à ajouter.
+- État : à ajouter ; complément du 29/12 : la maquette part de la maison revue en 3D (F-87), niveaux calés (F-86), à l'épaisseur de chaque mur (F-89) ; voir la maison à l'écran relève désormais de F-87.
 - Besoin : voir et montrer la maison en vrai.
-- Comportement : échelle au choix (1/50, 1/100, 1/200) ; un niveau = un morceau imprimable, empilé sur des pions de centrage ; toit amovible imprimé à plat ; couleurs par filament (murs, toit, menuiseries).
+- Comportement : échelle au choix (1/50, 1/100, 1/200) ; un niveau = un morceau imprimable, empilé sur des pions de centrage ; toit amovible imprimé à plat ; couleurs par filament (murs, toit, menuiseries) ; murs épais et cloisons à leur vraie épaisseur.
 - Règles et cas limites : murs épaissis à au moins 1,2 mm imprimés, et l'app le dit ; maquette plus grande que le plateau : découpe proposée.
 - Sécurité : rien de particulier.
 - Critères d'acceptation : une maison de 10 × 12 m au 1/100 sort sur une plaque de 100 × 120 mm, niveaux empilables.
-- Dépend de : F-31, F-25
+- Dépend de : F-31, F-25, F-86, F-16 (taille du plateau)
 - Priorité : indispensable
 - Origine : proposé par les IA et gardé par le client (S5)
 
 ### F-33 Imaginer une extension
-- État : à ajouter.
+- État : à ajouter ; complément du 29/12 : garage et porche proposés comme projets ; surface de plancher ET emprise au sol créées (calcul : F-108 ; seuils : F-96) ; 29/12 11 h 50 : vient après la porte et les lucarnes.
 - Besoin : agrandir la maison relevée (deuxième usage voulu par le client).
-- Comportement : depuis un relevé, décrire l'agrandissement au clavier ou à la voix (« chambre de 12 m² côté jardin ») → l'IA remplit un programme en cartes modifiables → le moteur dessine contre l'existant → retouches au doigt. Existant et projet sont deux états du même plan. Vue posée sur le vrai terrain par la caméra.
+- Comportement : depuis un relevé, choisir Garage · Porche · Agrandissement habitable, ou le décrire (« chambre de 12 m² côté jardin ») → l'IA remplit un programme en cartes → le moteur dessine contre l'existant → retouches au doigt. Existant et projet sont deux états du même plan ; les deux surfaces créées s'affichent. Avant / après sur la photo (F-95).
 - Règles et cas limites : surfaces bornées ; type de dossier toujours « probable », la mairie fait foi ; jamais « conforme au règlement ».
 - Sécurité : rien de particulier.
-- Critères d'acceptation : une extension montre existant et projet côte à côte, avec la surface créée.
-- Dépend de : F-31, F-27, F-28, F-53
+- Critères d'acceptation : une extension montre existant et projet côte à côte, avec la surface de plancher et l'emprise au sol créées ; un garage de 25 m² affiche 0 m² de surface de plancher créée et 25 m² d'emprise au moins.
+- Dépend de : F-31, F-27, F-28, F-53, F-96, F-108, F-95
 - Priorité : indispensable
 - Origine : demandé par le client ; détails : hypothèse
 
@@ -665,9 +680,9 @@ Variantes : pince de paquet de chips avec la seule largeur du paquet ; carénage
 - Origine : demandé par le client ; détails : hypothèse
 
 ### F-53 Le terrain : cadastre et règlement de la commune
-- État : à ajouter.
+- État : à ajouter ; complément du 29/12 : le plan du terrain reçoit les flèches de prise de vue des photos (F-93) ; « zone urbaine d'un PLU ? » et « secteur protégé (Bâtiments de France) ? » sont demandés pour les seuils (F-96) ; la recherche du secteur protégé à partir de l'adresse est dans F-106 ; la maison se pose sur la parcelle dans F-110.
 - Besoin : plan de situation, plan de masse et extension demandent la parcelle et les règles de la commune.
-- Comportement : saisir l'adresse ; avec réseau, l'app récupère la parcelle sur le cadastre public et le règlement sur le portail national de l'urbanisme. Sinon : importer une capture, tracer les limites, saisir les cotes. Nord à la boussole, rue, pente. L'utilisateur recopie les règles chiffrées (hauteur, reculs, emprise) pour un contrôle d'aide.
+- Comportement : saisir l'adresse ; avec réseau, l'app récupère la parcelle sur le cadastre public et le règlement sur le portail national de l'urbanisme. Sinon : importer une capture, tracer les limites, saisir les cotes. Nord à la boussole, rue, pente. L'utilisateur recopie les règles chiffrées (hauteur, reculs, emprise) pour un contrôle d'aide, et dit si le terrain est en zone urbaine ou en secteur protégé (« je ne sais pas » accepté, l'app le garde comme « à vérifier »).
 - Règles et cas limites : le cadastre n'est pas une limite garantie ; le règlement en ligne peut être incomplet : la mairie fait foi.
 - Sécurité : l'adresse ne part que vers ces services publics.
 - Critères d'acceptation : une adresse donne la parcelle cotée ; sans réseau, une capture se cale avec 2 cotes.
@@ -676,15 +691,298 @@ Variantes : pince de paquet de chips avec la seule largeur du paquet ; carénage
 - Origine : hypothèse (données publiques en ligne autorisées)
 
 ### F-34 Préparer les documents du dossier de mairie
-- État : à ajouter.
+- État : à ajouter ; complément du 29/12 : seuils F-96, marge F-100, photos F-93, export protégé F-99 ; 29/12 11 h 50 : formalité et liste des pièces par projet F-106 (cerfa 16702*03, pièces DPC).
 - Besoin : des plans à déposer pour un permis de construire ou une déclaration préalable.
-- Comportement : 3 questions donnent le type de dossier probable (« Vérifie en mairie »). Documents et leur état : plan de situation, plan de masse, coupe, façades, insertion, photos, notice. Un relecteur vérifie la forme (nord, échelle, points de vue). Puis l'utilisateur, ou un professionnel, relit et coche « J'ai vérifié ce plan ». Export : un document à l'échelle par fichier.
-- Règles et cas limites : au-dessus de 150 m², arrêt (architecte) ; un agrandissement vient de F-33 ; clause acceptée avant export.
-- Sécurité : les documents restent sur l'iPhone.
-- Critères d'acceptation : export impossible sans la case cochée ; un nord manquant est signalé.
-- Dépend de : F-31, F-47, F-49, F-53
+- Comportement : l'app produit les pièces cochées par F-106 : plan de situation, plan de masse (F-110), coupe, façades et toit avant et après (F-94, F-95), aspect extérieur, insertion, photos de près et de loin avec leur flèche, notice. Un relecteur vérifie la forme (nord, échelle, points de vue) ; l'utilisateur, ou un professionnel, coche « J'ai vérifié ce plan ». Un fichier à l'échelle par pièce (« DPC4 façade »).
+- Règles et cas limites : permis au-delà de 150 m² de surface de plancher : arrêt (architecte) ; marge qui chevauche un seuil : type non annoncé (F-100) ; clause acceptée avant export.
+- Sécurité : les documents restent sur l'iPhone ; export limité aux documents demandés (F-99).
+- Critères d'acceptation : export impossible sans la case cochée ; un nord manquant, une photo de loin sans flèche sont signalés.
+- Dépend de : F-49, F-53, F-93, F-95, F-106, F-110 ; F-47 (mise à jour à distance seulement) ; dossier avec surface créée : F-31, F-100
 - Priorité : indispensable
 - Origine : demandé par le client ; relecteur gardé (idée 11) ; détails : hypothèse
+
+### Bâtiment : la maison relevée (complément du 29/12)
+
+Ce que le relevé peut promettre : la forme des salles à 10 à 20 cm près, jamais une cote du dossier. Une cote du dossier est mesurée (noire) ou déduite de cotes mesurées (marquée « déduite »). Le relevé brut est gardé à côté des corrections ; un nouveau relevé ne l'écrase jamais. La 3D sert à voir ; on corrige sur le plan à plat ou dans une liste.
+
+### F-85 Relever un niveau, salle après salle
+- État : à ajouter (salles mal placées ; un L devient un rectangle).
+- Besoin : relever la maison niveau après niveau.
+- Comportement : « Quel niveau ? », puis deux temps. D'abord : une salle, puis « Salle suivante » à la porte ; l'app raccroche la salle par la porte commune. Ensuite, après l'essai sur l'iPhone (partie 13) : l'app change de salle seule. Un L reste un L. « Relever une seule salle » se raccroche par une porte commune.
+- Règles et cas limites : arrêt en cours de salle : salles finies gardées, salle en cours peut-être perdue, et l'app le dit (F-98). Au-delà d'environ 150 m², deux relevés réunis par une porte commune ; sinon, placée à la main.
+- Sécurité : F-99.
+- Critères d'acceptation : 3 salles voisines : en mode essai, la fiche du niveau affiche pour chaque cloison commune moins de 10 cm d'écart et 0 cm de recouvrement ; une salle en L affiche la surface du L.
+- Dépend de : F-98, F-38
+- Priorité : indispensable
+- Origine : demandé par le client (29/12) ; un niveau à la fois, deux temps : hypothèse
+
+### F-86 Les niveaux empilés
+- État : à ajouter (aucun lien entre les niveaux).
+- Besoin : des niveaux relevés l'un après l'autre qui tombent l'un sur l'autre.
+- Comportement : chaque niveau a un nom (Cave, Rez-de-chaussée, 1er, 2e, Combles) et une hauteur ; 5 niveaux au plus. On relève l'escalier en bas puis en haut ; l'app superpose les deux. Sinon, « Aligner ce niveau » : toucher deux repères communs, ou glisser et tourner le niveau au doigt.
+- Règles et cas limites : un niveau calé à la main est marqué ; demi-niveau accepté ; sous les combles, la ligne des 1,80 m est tracée (F-108).
+- Sécurité : rien de particulier.
+- Critères d'acceptation : après superposition, l'app affiche le décalage de calage en cm (moins de 15 cm attendus) ; 3 salles sur 2 niveaux donnent un plan à 2 onglets ; « Niveaux » montre un niveau seul en un toucher.
+- Dépend de : F-85
+- Priorité : indispensable
+- Origine : demandé par le client (29/12) ; calage par l'escalier : hypothèse
+
+### F-87 Revoir la maison en 3D
+- État : à ajouter (le relevé complet est jeté).
+- Besoin : « on ne peut pas revoir le scan qu'on a fait en 3D ».
+- Comportement : « Voir en 3D », dès une salle relevée : maquette tournée au doigt, niveaux empilés s'ils existent (F-86), vues « Dessus » et « À hauteur d'homme ». Toucher un mur, une fenêtre, un élément l'allume en orange avec ses cotes. « Corriger » ouvre le plan à plat centré dessus, ou la liste des murs.
+- Règles et cas limites : relevé brut gardé (F-29) ; ajout à la main marqué ; les cloisons fines se choisissent sur le plan à plat, où chaque mur se touche sur la largeur d'un doigt.
+- Sécurité : F-99.
+- Critères d'acceptation : toucher une fenêtre en 3D affiche ses 3 cotes ; « Corriger » ouvre le plan à plat, fenêtre choisie ; sur le plan à plat, une cloison de 10 cm se choisit au premier toucher.
+- Dépend de : F-29
+- Priorité : indispensable
+- Origine : demandé par le client (29/12) ; correction sur le plan à plat : hypothèse
+
+### F-88 La fiche de salle : revoir, relever à nouveau, supprimer
+- État : à corriger (renommer et supprimer sont cachés derrière un glissement).
+- Besoin : revoir une salle, la relever à nouveau, la supprimer.
+- Comportement : toucher une salle ouvre sa fiche : surfaces, murs, ouvertures, éléments, photos, cotes à confirmer ; « Renommer », « Relever à nouveau », « Supprimer ». Relever à nouveau part d'une porte connue, garde les cotes mesurées, montre avant et après : « Garder le nouveau » ou « Garder l'ancien ». Supprimer : confirmation, « Annuler » pendant 10 s, puis corbeille de 30 jours.
+- Règles et cas limites : 20 corrections s'annulent une à une. Salle supprimée : les cotes « déduites » qui reposaient sur elle repassent en gris, « Annuler » les rétablit. « Garder le nouveau » contredit une cote mesurée de plus de 10 cm : elle est gardée, l'écart signalé.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : supprimer le Salon puis « Annuler » le remet en place avec ses cotes noires ; « Garder l'ancien » ne change aucune cote.
+- Dépend de : F-85, F-87, F-38
+- Priorité : indispensable
+- Origine : demandé par le client (29/12) ; détails : hypothèse
+
+### F-89 L'épaisseur de chaque mur
+- État : à corriger (une épaisseur unique).
+- Besoin : murs d'1 m, cloisons de 10 cm.
+- Comportement : une épaisseur par mur : choix rapides (~1 m, ~20 cm, ~10 cm) ou « Mesurer ». Une porte filmée des deux côtés raccroche les salles et donne l'épaisseur. Entre salles voisines, elle se calcule seule. Les faces intérieures relevées ne bougent pas (partie 7).
+- Règles et cas limites : de 3 cm à 1,50 m ; calculée : grise, elle classe le mur ; « déduite » si tirée de cotes noires ; noire si mesurée de face à face. Une embrasure ne donne qu'un minimum, gris. Sous 3 cm ou négative : cloison de 10 cm, grise. Mitoyen : F-101.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : salle de 4 × 5 m, murs de 20 cm : emprise 23,76 m² ; les deux murs de 5 m passés à 100 cm : emprise 32,40 m², surface de plancher toujours 20,00 m² ; une porte filmée affiche une épaisseur grise.
+- Dépend de : F-85, F-87, F-30, F-101
+- Priorité : indispensable
+- Origine : demandé par le client ; idée « chaque porte mesure un mur » proposée par les IA et gardée par le client, à prouver
+
+### F-90 Les ouvertures : la fenêtre oubliée et l'embrasure
+- État : à corriger (passages trouvés jetés).
+- Besoin : la fenêtre oubliée au fond d'un mur d'1 m.
+- Comportement : inventaire dicté sur le seuil (« Salon, deux fenêtres ») : une liste à cocher. À la porte, « ce que je n'ai pas vu » : « Je n'ai vu qu'une fenêtre », « J'y retourne ». « Ajouter une fenêtre » (ou porte) sur un mur : largeur, hauteur, allège, profondeur d'embrasure. Passage trouvé : « Passage ou fenêtre ? ».
+- Règles et cas limites : viser le cadre, jamais la vitre ; largeur au mètre ; « ajoutée à la main ». La profondeur d'embrasure donne au mur une épaisseur minimale, grise (F-89).
+- Sécurité : rien de particulier.
+- Critères d'acceptation : 2 fenêtres annoncées, 1 relevée : à la porte, « Salle suivante » attend la réponse au message ; la fenêtre ajoutée apparaît sur le plan et en 3D.
+- Dépend de : F-87, F-30
+- Priorité : indispensable
+- Origine : demandé par le client ; inventaire dicté, « ce que je n'ai pas vu » : proposés par les IA et gardés par le client
+
+### F-91 Les éléments fixes : cheminée, insert, radiateur, niche, meubles hauts
+- État : à ajouter (objets trouvés jetés).
+- Besoin : insert dans un vieux corps de cheminée, radiateur, étagère encastrée, meubles hauts.
+- Comportement : « Ajouter un élément » : Corps de cheminée, Insert ou poêle, Radiateur, Niche, Meuble haut, Escalier, Autre, avec leurs cotes. « L'insert est dans la cheminée ? » : il y reste et ne compte pas à part. La niche creuse le mur. Ce que le relevé reconnaît seul arrive en gris : « Vérifie-le ».
+- Règles et cas limites : les morceaux de mur autour du corps de cheminée font un seul mur ; surfaces : partie 7 ; meubles jamais comptés. Niche plus profonde que le mur : alerte ; hors de la hauteur de coupe : en pointillé.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : une niche de 60 × 80 × 30 cm se voit en creux en 3D et sur le plan ; une cheminée ajoutée laisse un seul mur, coté d'angle à angle.
+- Dépend de : F-87, F-30
+- Priorité : indispensable (meubles hauts : utile)
+- Origine : demandé par le client (29/12) ; détails : hypothèse
+
+### F-93 Les photos du dossier, avec le viseur
+- État : à ajouter (rien pour l'extérieur).
+- Besoin : photos de près, de loin, avant et après, situées sur le plan.
+- Comportement : une case par photo demandée (liste de F-106). Le viseur cadre et écarte une photo floue ou à contre-jour en disant pourquoi ; seuils réglés sur 10 photos d'essai du client. L'endroit et la direction de prise deviennent une flèche déplaçable sur le plan du terrain. La photo « après » se reprend au même endroit, l'ancienne en transparence.
+- Règles et cas limites : photo « avant » datée, jamais modifiée ; façade à plat : F-94 ; côté mitoyen : aucune photo demandée (F-101).
+- Sécurité : F-99.
+- Critères d'acceptation : la vue de loin se range dans sa case et une flèche apparaît sur le plan ; sur 5 photos floues et 5 nettes du client, les 5 floues sont écartées avec leur raison, au plus 1 nette l'est.
+- Dépend de : F-53, F-99, F-96, F-106
+- Priorité : indispensable
+- Origine : demandé par le client ; viseur du dossier : proposé par les IA et gardé par le client
+
+### F-96 Les règles du dossier revues : deux surfaces expliquées
+- État : à corriger (un seul chiffre) ; relecture du 29/12 : le calcul passe dans F-108, F-96 l'explique et le compare aux seuils.
+- Besoin : revoir les règles (aucun seuil de 124 m² trouvé).
+- Comportement : deux surfaces (F-108) : plancher (intérieur des murs ; sans hauteurs de 1,80 m ou moins ni embrasures des ouvertures sur l'extérieur) et emprise au sol (murs extérieurs compris), écart expliqué. Chaque seuil est comparé à sa surface (F-100). Zone urbaine et secteur protégé : F-53. « Visible de la rue ? » sert aux photos (F-106).
+- Règles et cas limites : seuils, sources et dates : partie 7 ; jamais « conforme ». Une surface créée peut se taper à la main en attendant F-33.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : un garage de 25 m² hors zone urbaine, surface créée tapée à la main, affiche « Permis de construire probable » et sa source ; une salle de combles affiche à part la bande de 1,80 m ou moins, retirée.
+- Dépend de : F-108, F-53, F-47 (mise à jour des seuils seulement)
+- Priorité : indispensable
+- Origine : demandé par le client ; deux surfaces expliquées : proposé par les IA et gardé par le client
+
+### F-98 Reprendre après une coupure
+- État : à ajouter (une coupure perd la salle en cours et le repère des autres).
+- Besoin : appel, batterie faible, app fermée au milieu d'un niveau.
+- Comportement : enregistrement toutes les 10 s et à chaque correction. À la réouverture : « Reprendre le relevé du 1er étage ? » ; l'app demande de montrer la dernière salle relevée ; après 30 s sans s'y retrouver, reprise depuis une porte commune.
+- Règles et cas limites : une salle finie n'est jamais perdue ; la salle en cours peut l'être, et l'app le dit. Le brouillon du relevé en cours reste lisible par l'app iPhone verrouillé, pour pouvoir s'enregistrer pendant un appel (F-99).
+- Sécurité : rien de particulier.
+- Critères d'acceptation : app quittée au milieu de la 3e salle : à la réouverture, les 2 premières sont là et « Reprendre » s'affiche ; app coupée 12 s après un ajout : l'ajout est là à la réouverture.
+- Dépend de : F-38
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-99 Vie privée des photos et du plan de la maison
+- État : à ajouter (F-48 cache les relevés ; rien pour les photos ni les exports).
+- Besoin : un plan coté intéresse un cambrioleur ; les photos montrent voisins et passants.
+- Comportement : plans, 3D et photos restent dans l'app, illisibles iPhone verrouillé, sauf le brouillon du relevé en cours (F-98). L'endroit de prise est retiré des photos exportées. Floutage proposé des visages, des plaques (au doigt si l'app ne les lit pas), jamais des bâtiments. Exports : « Documents du dossier » et « Maison complète », sous Face ID. « Où sont mes données » : plan et photos sont dans la sauvegarde de l'iPhone (chiffrée conseillée), pas les prises des scans (F-80).
+- Règles et cas limites : le repérage du relevé n'est jamais exporté.
+- Sécurité : voir comportement.
+- Critères d'acceptation : une photo exportée n'a plus de position (Infos dans Fichiers) ; « Maison complète » demande Face ID ; iPhone verrouillé, ouvert depuis un Mac par câble : aucun plan lisible.
+- Dépend de : F-48
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-100 Près d'un seuil
+- État : à ajouter.
+- Besoin : quelques m² d'erreur peuvent changer le dossier.
+- Comportement : chaque surface porte sa marge (« 148 m², à 3 m² près ») : une cote grise vaut ± 15 cm et déplace la surface de 0,15 m × la longueur du côté qui la croise ; la marge est la somme. Si elle chevauche un seuil : « Trop près du seuil de 150 m² : mesure au mètre ces murs », ceux qui la réduisent le plus.
+- Règles et cas limites : seuils de 5, 20, 40 m² : plus grande surface créée ; 150 m² : plancher total après travaux. Surface créée dessinée : sans marge, sauf sur une cote grise. Cote « déduite » : comme mesurée. Sinon : « à confirmer après mesure ».
+- Sécurité : rien de particulier.
+- Critères d'acceptation : « 148 m² à 3 m² près » affiche le message et ses murs ; après leur mesure, la marge tombe à 1 m² au plus et le message disparaît.
+- Dépend de : F-96, F-89
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-101 Mur mitoyen ou non relevé
+- État : à ajouter ; 29/12 11 h 50 : une maison du client (laquelle des deux : à préciser) a un ou deux côtés collés au voisin, la fiche devient indispensable.
+- Besoin : un côté collé au voisin ne se relève pas dehors ; l'app ne doit jamais demander de faire le tour de la maison.
+- Comportement : toucher un mur → « Mur mitoyen » ou « Je ne peux pas y aller ». Le mur est marqué ; son épaisseur se saisit à la main. La façade et les photos de ce côté quittent la liste demandée. Le mur mitoyen sert de repère commun entre dedans et dehors (F-109, F-110).
+- Règles et cas limites : épaisseur noire si mesurée, grise « estimée » sinon ; l'emprise au sol le dit (« dont un mur mitoyen estimé ») ; aucun écran ne propose le tour complet.
+- Sécurité : aucune photo prise depuis chez le voisin sans son accord écrit (partie 8).
+- Critères d'acceptation : un mur marqué mitoyen affiche son épaisseur saisie sur le plan, et ni façade ni photo de ce côté n'est plus demandée.
+- Dépend de : F-29
+- Priorité : indispensable
+- Origine : proposé par les IA ; indispensable : réponse du client (29/12 11 h 50, un ou deux côtés collés) ; détails : hypothèse
+
+### F-102 La niche devient une pièce
+- État : à ajouter.
+- Besoin : que le relevé serve tous les jours, pas seulement pour la mairie.
+- Comportement : toucher une niche, une embrasure ou un dessus de radiateur propose « Fabriquer une pièce ici » (tablette, cache, support). Créer s'ouvre avec les cotes du creux en gris, à confirmer au pied à coulisse ou au mètre.
+- Règles et cas limites : relevé à 10 à 20 cm près : aucune pièce à emboîter sans cote mesurée.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : toucher une niche de 60 × 30 cm ouvre Créer avec une tablette de ces cotes en gris ; l'export demande confirmation tant qu'une cote reste grise.
+- Dépend de : F-91, F-55
+- Priorité : utile
+- Origine : proposé par les IA et gardé par le client (idée 7) ; détails : hypothèse
+
+### Bâtiment : façade, porte, lucarnes et dossier (complément du 29/12, 11 h 50)
+
+Les deux premiers projets du client pour la mairie sont sur deux maisons différentes, toutes deux en secteur des Bâtiments de France : à Saint-Pol-de-Léon, remplacer la porte d'entrée en bois marron par une porte aluminium gris anthracite vitrée, déjà achetée, pour isoler ; à Janzé (ancien bâtiment agricole reconverti en maison), créer des lucarnes gerbières à la place d'une partie des fenêtres de toit. Chaque maison est un projet à part (F-29). Une maison a un ou deux côtés collés au voisin : jamais de tour complet. L'IA ne dessine ni la porte ni la lucarne : la photo du magasin est posée par ses coins, la lucarne est construite aux cotes.
+
+### F-94 Façades relevées
+- État : à ajouter (rien pour l'extérieur) ; 29/12 11 h 49 : passe des évolutions aux fiches indispensables.
+- Besoin : une façade sur rue cotée, pour la porte et les lucarnes, sans faire le tour de la maison.
+- Comportement : photo de face prise dans Forge depuis le trottoir d'en face (grand angle si la rue est étroite). L'app propose les 4 coins, l'utilisateur les ajuste : la façade s'affiche à plat. Deux cotes au mètre, largeur de la porte et hauteur sol-linteau, donnent l'échelle. Ouvertures, égout et limites mitoyennes se pointent au doigt.
+- Règles et cas limites : cote lue sur la photo en gris, cote au mètre en noir ; côté collé : F-101 ; jamais de tour complet demandé.
+- Sécurité : F-99.
+- Critères d'acceptation : sur la façade à plat, la porte affiche une largeur à 3 cm près de sa cote au mètre ; l'égout pointé affiche sa hauteur en gris.
+- Dépend de : F-29, F-30, F-101
+- Priorité : indispensable
+- Origine : demandé par le client (« scan de l'extérieur », 29/12) ; détails : hypothèse
+
+### F-95 Avant / après
+- État : à ajouter ; 29/12 11 h 49 : passe des évolutions aux fiches indispensables.
+- Besoin : « une photo de l'extérieur de la maison avant après », pour le dossier.
+- Comportement : la même photo, deux états, même cadrage : « Avant » montre la façade telle quelle, « Après » le projet posé dessus (porte, lucarnes, porche). On bascule d'un glissement. La façade modifiée est remise dans la photo d'origine pour l'insertion ; les photos de près et de loin restent intactes.
+- Règles et cas limites : l'IA ne retouche ni n'invente rien ; seuls ajouts : le projet aux cotes et des aplats unis (vitre, tuiles). L'image après porte « Photomontage du projet ». La photo avant n'est jamais modifiée (F-93).
+- Sécurité : F-99.
+- Critères d'acceptation : un glissement bascule avant et après ; les bords de la façade ne bougent pas entre les deux ; l'image après affiche « Photomontage du projet ».
+- Dépend de : F-94, F-93
+- Priorité : indispensable
+- Origine : demandé par le client ; détails : hypothèse
+
+### F-103 Changer une porte ou une fenêtre
+- État : à ajouter.
+- Besoin : montrer à la mairie la porte alu déjà achetée à la place de la porte en bois, avec la photo du magasin (client : maison de Saint-Pol-de-Léon, bois marron vers alu gris anthracite vitré, pour isoler).
+- Comportement : toucher la baie sur la façade à plat. Importer la photo du magasin, pointer ses 4 coins : l'app la met à la taille de la baie et la pose dedans, sans le fond. La vitre marquée devient un gris uni. Saisir cotes, matière, couleur, puis « À l'identique ? ».
+- Règles et cas limites : l'IA ne dessine pas la porte ; plus de 2 cm d'écart entre produit et baie : alerte (« ta porte fait 90 × 215, la baie 85 × 205 ») ; bois vers alu n'est pas à l'identique.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : la porte remplit la baie, sans morceau du magasin autour ; 90 × 215 dans une baie de 85 × 205 affiche l'alerte.
+- Dépend de : F-94, F-95
+- Priorité : indispensable
+- Origine : demandé par le client (29/12, porte alu) ; détails : hypothèse
+
+### F-104 Lucarnes sur le toit
+- État : à ajouter.
+- Besoin : remplacer une partie des fenêtres de toit par des lucarnes gerbières (client : maison de Janzé).
+- Comportement : choisir les fenêtres de toit à remplacer (F-109). Forge propose une lucarne gerbière, face avant dans le plan du mur, axée sur la baie du dessous, réglée aux cotes : largeur, hauteur, petit toit à deux pans ou à croupe. Façade, plan de toit et coupe suivent. Les règles saisies (F-105) s'affichent en vert ou en rouge.
+- Règles et cas limites : le moteur dessine, jamais l'IA ; surface de plancher créée (bande passée au-dessus de 1,80 m) : F-108 ; emprise créée nulle si la lucarne ne dépasse pas le mur, sinon signalée.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : chaque cote changée redessine façade, toit et coupe en moins d'une seconde ; la surface de plancher créée s'affiche en m².
+- Dépend de : F-109, F-95, F-105, F-108
+- Priorité : indispensable
+- Origine : demandé par le client (29/12, lucarnes gerbières) ; détails : hypothèse
+
+### F-105 Règles du PLU saisies
+- État : à ajouter.
+- Besoin : contrôler le projet contre l'article de son PLU (« alignées sur les ouvertures du dessous », « plus haute que large »).
+- Comportement : taper, coller ou photographier l'article (lu sur l'iPhone, gardé). Choisir les contrôles : alignée sur la baie du dessous (5 cm d'écart par défaut), plus haute que large, largeur maximale, espacement, nombre. Chacun affiche « respecte la règle saisie » ou « ne respecte pas », avec la raison.
+- Règles et cas limites : jamais « conforme » ; l'article et sa date restent affichés ; une règle non choisie n'est pas contrôlée, l'app le dit ; l'IA ne devine jamais le sens d'une règle.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : une lucarne de 120 cm de large sur 110 cm de haut affiche en rouge « plus large que haute » ; décalée de 8 cm de l'axe de la baie du dessous : « 8 cm d'écart ».
+- Dépend de : F-53
+- Priorité : indispensable
+- Origine : demandé par le client (règles de son PLU, 29/12) ; détails : hypothèse
+
+### F-106 Formalité et pièces par projet
+- État : à ajouter (F-34 ne connaissait que l'extension).
+- Besoin : savoir quelle formalité et quelles pièces déposer pour chaque projet.
+- Comportement : « Qu'est-ce que tu changes ? » : porte ou fenêtre, toit, extension. Porte d'un autre modèle : déclaration préalable probable ; à l'identique : rien. Lucarnes : déclaration préalable en général. L'app nomme le cerfa 16702*03 et coche les pièces DPC utiles. Secteur protégé, « je ne sais pas » : l'app cherche à partir de l'adresse dans les servitudes publiques d'urbanisme.
+- Règles et cas limites : DPC6, DPC7, DPC8 si visible de l'espace public ou secteur protégé ; DPC2 si le volume change ; DPC11 en secteur protégé, avec « Demande l'avis avant de poser ta porte ». Toujours « probable ».
+- Sécurité : l'adresse ne part que vers les services publics.
+- Critères d'acceptation : la porte sur rue affiche DPC1, DPC4, DPC5, DPC6, DPC7, DPC8 ; les lucarnes ajoutent DPC2 ; « à l'identique » affiche « Pas de dossier probable » et sa source.
+- Dépend de : F-96, F-53
+- Priorité : indispensable
+- Origine : demandé par le client (dossier de ses deux projets) ; détails : hypothèse
+
+### F-107 Vues sur le voisin
+- État : à ajouter.
+- Besoin : une lucarne ou une fenêtre créée près d'un mur mitoyen peut donner une vue chez le voisin.
+- Comportement : pour chaque ouverture créée, l'app affiche sa distance à la limite voisine la plus proche, avec deux repères : 1,90 m pour une vue droite, 0,60 m pour une vue oblique. Sous le repère : alerte orange « À vérifier : vue sur le voisin ».
+- Règles et cas limites : jamais « autorisé » ni « interdit » ; une vue sur la rue n'est pas contrôlée, et l'app le dit ; limite prise sur le mur mitoyen ou sur la parcelle.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : une lucarne dont le bord est à 0,40 m du mur mitoyen affiche l'alerte « vue oblique : 0,40 m, repère 0,60 m ».
+- Dépend de : F-101, F-110
+- Priorité : utile
+- Origine : proposé par les IA ; hypothèse
+
+### F-108 Le calcul des deux surfaces
+- État : à ajouter (relecture du 29/12 : casse les boucles entre F-31, F-33 et F-96).
+- Besoin : un seul calcul juste des surfaces, pour les plans, l'extension, les lucarnes et le dossier.
+- Comportement : à partir des salles, murs, épaisseurs et hauteurs, il donne surface de plancher et emprise au sol, salle par salle, avec ce qui est retiré et pourquoi, sur des salles relevées ou tapées. Un écran d'essai caché dans les réglages permet de taper des salles.
+- Règles et cas limites : règles de la partie 7 ; sous un rampant, la ligne des 1,80 m se pose au doigt ou se calcule à partir de deux hauteurs saisies (bas et haut du rampant).
+- Sécurité : rien de particulier.
+- Critères d'acceptation : dans l'écran d'essai, une salle de 4 × 5 m sous un rampant qui monte de 0,50 m à 2,50 m sur les 4 m affiche 7,00 m² de surface de plancher sur 20,00 m².
+- Dépend de : —
+- Priorité : indispensable
+- Origine : relecture du 29/12 ; hypothèse
+
+### F-109 Le toit relevé : pente et fenêtres de toit
+- État : à ajouter.
+- Besoin : placer les lucarnes demande la pente, l'égout et les fenêtres de toit.
+- Comportement : dans les combles, l'iPhone posé à plat sur un chevron donne la pente, en noir ; sinon on la tape. Chaque fenêtre de toit se relève par deux cotes au mètre : du mur mitoyen à son axe, de l'égout (ou du plancher) à son appui le long du rampant. L'égout vient de la façade (F-94) ; le faîtage se calcule.
+- Règles et cas limites : faîtage « déduite » si ses cotes sont noires, gris sinon ; pente hors de 15 à 60° : alerte ; jamais de fenêtre de toit cotée d'après la photo de rue.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : iPhone posé sur un rampant : pente à 1° près du rapporteur ; 2 fenêtres de toit relevées apparaissent sur le plan de toit.
+- Dépend de : F-94, F-101, F-30
+- Priorité : indispensable
+- Origine : demandé par le client (lucarnes, 29/12) ; détails : hypothèse
+
+### F-110 Poser la maison sur la parcelle
+- État : à ajouter (relecture du 29/12 : aucune fiche ne le faisait).
+- Besoin : plan de situation, plan de masse et flèches de prise de vue demandent la maison posée et orientée sur sa parcelle.
+- Comportement : sur la parcelle (F-53), l'app pose le contour de la maison (relevé, ou bâtiment du cadastre). On la glisse et la tourne au doigt ; le nord vient de la boussole. Deux cotes aux limites (façade à la rue, pignon à la limite) la calent. Les côtés mitoyens se collent à la limite.
+- Règles et cas limites : le cadastre n'est pas une limite garantie ; cote aux limites mesurée : noire, sinon grise.
+- Sécurité : la position reste dans l'app (F-99).
+- Critères d'acceptation : sur le plan de masse, la maison posée affiche ses deux cotes aux limites et la flèche du nord ; un côté marqué mitoyen touche la limite.
+- Dépend de : F-53, F-29
+- Priorité : indispensable
+- Origine : relecture du 29/12 (proposé par les IA) ; hypothèse
+
+### F-111 Les portes de la rue
+- État : à ajouter (29/12, 12 h 10).
+- Besoin : appuyer sa demande par les portes semblables de la rue.
+- Comportement : en face, au bout, chez la voisine : chacune photographiée depuis la rue, sa flèche sur le plan de situation, numéro (facultatif), « Autorisée en mairie ? » (Oui / Non / Je ne sais pas), date si connue. Forge écrit la phrase de la notice (partie 7) et la planche « Insertion dans la rue ».
+- Règles et cas limites : seuls « Oui » et « Je ne sais pas » vont dans la notice, avec l'avertissement ; rendez-vous conseil et recours : partie 7.
+- Sécurité : visages et plaques floutés sur proposition (F-99).
+- Critères d'acceptation : 3 précédents, un par réponse : la notice cite 2 numéros puis « Un précédent aide mais ne donne pas droit… » ; la planche montre ces 2 photos.
+- Dépend de : F-93, F-103, F-106
+- Priorité : indispensable
+- Origine : demandé par le client (29/12, 12 h 10) ; détails : hypothèse
 
 ### Loisirs
 
@@ -903,12 +1201,12 @@ Ce que le scan peut promettre, à écrire partout pareil : **une forme à 3 mm p
 État au 29/12 : le scan guidé d'Apple et un premier scan libre existent (v0.018 à v0.021 : conseils, tour par le dessus, fil de fer de la salle, dôme d'angles, repli sur le laser, table retirée, pièce ronde, note sur 100). Aucun n'a encore réussi sur l'iPhone du client.
 
 ### F-68 « Garder cet essai » : un scan qu'on peut rejouer
-- État : à ajouter.
-- Besoin : chaque réglage du scan coûte aujourd'hui un week-end d'essai du client ; personne d'autre ne voit ce que l'iPhone a vu.
-- Comportement : un interrupteur « Garder cet essai » enregistre tout le tour (photos, profondeurs du laser, positions de l'iPhone, messages affichés) dans un seul fichier rangé dans Fichiers. Le client le dépose où il veut ; l'app n'envoie rien seule. Un essai guidé propose trois objets : une tasse mate, la pièce talquée, la pièce nue.
-- Règles et cas limites : avant l'enregistrement, l'app dit le poids (environ 300 Mo) et que le décor autour est visible ; option « Garder seulement la zone de la pièce ».
+- État : à ajouter ; complément du 29/12 matin : le fichier note aussi la chaleur et la cadence, pour régler F-97 ; relecture du 29/12 : mode « mesures seules » et relevé de maison.
+- Besoin : chaque réglage du scan coûte un week-end d'essai ; personne d'autre ne voit ce que l'iPhone a vu.
+- Comportement : interrupteur « Garder cet essai », deux choix. « Tout garder » : photos et profondeurs (2 prises par seconde), positions, messages. « Mesures seules » : toutes les 5 s, chaleur, images par seconde, batterie. Un fichier dans Fichiers, pour un scan ou un niveau ; résumé : état le plus chaud, cadence la plus basse. Essai guidé : tasse mate, pièce talquée, pièce nue.
+- Règles et cas limites : avant « Tout garder », l'app dit le poids et que le décor se voit ; option « Seulement la zone de la pièce ». Rien ne part seul.
 - Sécurité : rien ne part de l'iPhone sans un geste du client ; fichier effaçable depuis les réglages.
-- Critères d'acceptation : après un tour, un fichier « Essai du … » apparaît dans Fichiers › Forge › Essais, avec son poids affiché.
+- Critères d'acceptation : après un tour, « Essai du … » apparaît dans Fichiers › Forge › Essais avec son poids ; son résumé affiche l'état le plus chaud et la cadence la plus basse.
 - Dépend de : F-80
 - Priorité : indispensable
 - Origine : proposé par les IA et gardé par le client (essai sur trois objets accepté le 29/12) ; détails : hypothèse
@@ -1064,6 +1362,17 @@ Ce que le scan peut promettre, à écrire partout pareil : **une forme à 3 mm p
 - Priorité : indispensable
 - Origine : proposé par les IA ; hypothèse
 
+### F-97 Le scan qui ne chauffe plus (complément du 29/12 matin)
+- État : à corriger (rien ne ralentit quand l'iPhone chauffe) ; 29/12 11 h 47 : « chaude » était une erreur de dictée (« le scan de la pièce toute seule », voir F-68 à F-84) ; fiche gardée, priorité baissée.
+- Besoin : un scan ou un relevé long ne doit pas surchauffer l'iPhone.
+- Comportement : 4 états : normal, tiède, chaud, trop chaud. Tiède : prises espacées. Chaud : « Je ralentis ». Trop chaud : pause jusqu'au retour à tiède, 5 minutes au moins, tout est gardé ; l'app propose une cote à prendre (la suivante de F-30 pour une maison), qui entre en noir.
+- Règles et cas limites : aucune prise d'une pièce perdue ; trop chaud en cours de salle : salle finie en l'état, « à revoir ». Cadence : images par seconde, moyenne sur 5 s.
+- Sécurité : rien de particulier.
+- Critères d'acceptation : objets de 5 et 30 cm, pièce à 20 °C environ, iPhone sans coque ni chargeur, batterie au-dessus de 50 %, essai « mesures seules » (F-68) : en 3 minutes, jamais « chaud » au résumé, cadence la plus basse d'au moins 28 ; 3 salles relevées : jamais « trop chaud ».
+- Dépend de : F-68 ; relevé de maison : F-85, F-30
+- Priorité : utile
+- Origine : née d'une erreur de dictée du client (29/12, corrigée à 11 h 47), gardée par hypothèse ; pause utile : proposée par les IA et gardée par le client
+
 ## 7. Règles métier et données
 
 **Principe de fabrication.** L'IA (locale ou DeepSeek) ne dessine jamais une pièce qui doit s'emboîter : elle remplit une fiche, le moteur construit aux cotes. Garde-fous du moteur quelle que soit l'IA : paroi d'au moins 1,2 mm, jeu entre −0,05 et 0,6 mm, pas de filet imprimé sous 6 mm, pièces de sécurité refusées. Toute valeur corrigée est annoncée.
@@ -1093,7 +1402,63 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 
 **Matière.** Voiture au soleil : ASA (ou ABS), jamais PLA ni PETG ; voiture à l'ombre : PETG ; maison : PLA ; souple : TPU. L'utilisateur peut passer outre, avec un avertissement.
 
-**Bâtiment.** Le relevé est un brouillon de forme. Seuils affichés avec leur source et leur date de vérification, mis à jour depuis la console : au-dessus de 140 m² de surface de plancher, alerte ; au-dessus de 150 m², arrêt du dossier (architecte obligatoire). Le type de dossier est toujours « probable » ; la mairie fait foi. L'export des documents exige la case « J'ai vérifié ce plan », cochée par l'utilisateur ou après relecture d'un professionnel.
+**Bâtiment** (revu le 29/12 ; ce n'est pas un avis juridique). Le relevé est un brouillon de forme, à 10 à 20 cm près ; il ne donne jamais une cote du dossier. Le type de dossier est toujours « probable » ; la mairie fait foi ; jamais « conforme ». L'export des documents exige la case « J'ai vérifié ce plan », cochée par l'utilisateur ou après relecture d'un professionnel.
+
+*Cotes.* Grise : relevée. Noire : mesurée (mètre, pied à coulisse, dictée). « Déduite » : calculée à partir de cotes noires seulement (par exemple épaisseur = longueur extérieure mesurée − longueurs intérieures mesurées), affichée avec ce mot, jamais en noir. Un calcul qui part d'une cote grise reste gris. Une épaisseur calculée entre deux salles classe le mur (cloison, mur, mur épais), elle ne le cote pas.
+
+*Une cote mesurée redessine le plan.* Elle remplace la longueur du mur relevé : le mur s'allonge ou raccourcit par son bout qui n'est pas tenu par une autre cote mesurée ; le mur suivant suit ; les angles du relevé sont gardés ; la salle voisine qui partage ce mur suit la cloison. Le mur d'en face ne bouge pas : l'écart apparaît dans la liste des cotes (F-30). Si deux cotes mesurées se contredisent de plus de 10 cm, l'app le signale et ne force rien.
+
+*Maison, projets, versions.* Un utilisateur peut avoir plusieurs bâtiments ; chacun est un projet maison à part (F-29, F-38), avec son adresse, son secteur protégé et ses règles saisies, jamais partagés avec un autre. Une maison est un projet (F-38) : l'existant relevé en est la base ; chaque projet de travaux (porte, lucarnes, porche, extension) en est une variante, avec son avant et son après ; chaque export du dossier crée une version.
+
+*Épaisseurs.* Une par mur, de 3 cm à 1,50 m ; choix rapides ~1 m, ~20 cm, ~10 cm. Mur mitoyen ou non relevé : épaisseur saisie, marquée « estimée » tant qu'elle n'est pas mesurée (F-101). Le relevé voit les faces intérieures : elles restent fixes. L'épaisseur d'un mur de façade pousse vers l'extérieur. Celle d'une cloison entre deux salles est centrée entre leurs faces relevées ; si l'espace entre elles fait moins de 3 cm ou se recouvre, les deux faces s'écartent à parts égales pour une cloison de 10 cm, en gris. Une embrasure donne une épaisseur minimale, grise ; l'épaisseur est noire seulement si elle est mesurée de face à face.
+
+*Deux surfaces* (calcul : F-108 ; explication et seuils : F-96) :
+- Surface de plancher : surfaces closes et couvertes, mesurées au nu intérieur des façades ; se déduisent les embrasures des portes et fenêtres donnant sur l'extérieur, les hauteurs de 1,80 m ou moins (combles), les vides et trémies d'escalier, le stationnement (garage). Les murs, même d'1 m, n'y entrent jamais. Source : service-public F2868 (date affichée rapportée : 06/11/2026 ; page pas encore relue : à vérifier) ; hauteurs de 1,80 m ou moins : notice 51434#13 (septembre 2025), lue le 29/12/2026.
+- Emprise au sol : projection verticale du volume, murs extérieurs compris, balcons, auvents et terrasses couvertes compris, marquises exclues. Source : notice 51434 et F2868. Porche : non nommé, à vérifier ; compté comme un auvent en attendant.
+- Corps de cheminée et conduit dans la surface de plancher : à vérifier ; en attendant, l'app le montre et ne le déduit pas.
+
+*Seuils* (chacun affiché avec sa source et ses dates, mis à jour depuis la console ; l'écran le dit si la date a plus de 6 mois). « Vérifiée le » est la date de mise à jour affichée par la page officielle ; « lue le » est le jour où elle a été lue pour Forge. L'app affiche les deux ; une ligne qui n'a pas été lue reste « à vérifier » :
+| Règle | Valeur | Source, date | État |
+|---|---|---|---|
+| Architecte | obligatoire pour un permis qui porte la surface de plancher totale au-delà de 150 m² ; jamais pour une déclaration préalable | service-public F20568, page vérifiée le 07/09/2026, lue le 29/12/2026 ; notice 51434 | vérifié |
+| Ancien seuil | 170 m² jusqu'au 01/03/2017 | décret 2016-1738 du 14/12/2016 | vérifié |
+| « 124 m² » | aucun texte trouvé ; l'app l'explique si on le cherche | recherches du 29/12 (audit, Ingénieur, Contradicteur) | non trouvé |
+| Extension sans formalité | jusqu'à 5 m², si l'aspect extérieur ne change pas et hors secteur protégé | notice 51434 d'après les contributions ; article R421-17 pas encore lu | à sourcer |
+| Déclaration préalable | de 5 à 20 m² ; jusqu'à 40 m² en zone urbaine d'un PLU | F36777, page vérifiée le 11/12/2026, lue le 29/12/2026 | d'après les contributions |
+| Permis de construire | au-delà ; entre 20 et 40 m² en zone urbaine, permis si la surface de plancher totale après travaux dépasse 150 m² | F36777 | d'après les contributions |
+| Surface comparée aux seuils | la plus grande de la surface de plancher créée et de l'emprise au sol créée (un garage, un porche créent surtout de l'emprise) | F36777, notice 51434 | à vérifier |
+| Travaux sans surface | fenêtre, porte, volet, toiture, isolation par l'extérieur qui changent l'aspect : déclaration préalable | F17578, page vérifiée le 22/10/2026, lue le 29/12/2026 ; F31473 | d'après les contributions |
+| Formulaire | déclaration préalable pour des travaux non soumis à permis : cerfa 16702*03, pièces DPC1 à DPC11 | service-public R2028, page vérifiée le 01/12/2026, lue le 29/12/2026 | vérifié |
+| Changer une porte | d'un autre modèle (matière, forme ou couleur) : déclaration préalable ; à l'identique : aucune formalité ; bois vers alu change la matière | F36762, page vérifiée le 27/01/2023 ; F31473, page vérifiée le 23/02/2024 ; lues le 29/12/2026 | vérifié |
+| Lucarnes | changent l'aspect extérieur et le toit : au moins une déclaration préalable ; la surface de plancher créée suit les seuils ci-dessus | F17578 ; article R421-17 pas lu directement | d'après les contributions |
+| Vues sur le voisin | vue droite à 1,90 m au moins de la limite, vue oblique à 0,60 m | service-public F76, page vérifiée le 09/02/2022, lue le 29/12/2026 | vérifié |
+| Secteur protégé | abords d'un monument historique, site patrimonial remarquable : avis de l'architecte des Bâtiments de France, instruction de 2 mois ; une porte alu peut y être refusée | construires.fr (site privé) | à vérifier |
+| Recours contre l'avis en secteur protégé | après un refus fondé sur l'avis de l'architecte des Bâtiments de France : recours auprès du préfet de région dans les 2 mois | DRAC, « Recours au préfet pour les avis émis dans les espaces protégés » (non relu le 29/12/2026) | à vérifier |
+| Ravalement | en général aucune formalité, sauf secteur protégé, site, immeuble protégé ou décision de la commune | notice 51434 ; F31473 | à vérifier |
+| Photos de près et de loin (DPC7/DPC8, PC7/PC8), insertion (DPC6/PC6) | permis : demandées ; déclaration : si le projet se voit depuis l'espace public, ou en secteur protégé ; endroit et angle de prise reportés sur les plans de situation et de masse | notice 51434 (partie permis) ; bordereau du cerfa 16702*03 (copie publiée par une mairie, 2026), lu le 29/12/2026 | vérifié sur une copie |
+| Délais d'instruction | déclaration 1 mois ; permis de maison 2 mois, plus en secteur protégé | synthèse construires.fr, 2026 | à vérifier |
+
+*Près d'un seuil* (F-100) : l'alerte fixe à 140 m² est remplacée par une marge calculée (cote grise ± 15 cm) ; tant qu'elle chevauche un seuil, le type de dossier reste « à confirmer après mesure ».
+| Seuil | Surface comparée |
+|---|---|
+| 5, 20 et 40 m² | la plus grande des deux surfaces créées : surface de plancher créée ou emprise au sol créée |
+| 150 m² (architecte) | surface de plancher totale après travaux (existant + créée) |
+
+*Pièces de la déclaration préalable* (bordereau du cerfa 16702*03, F-106) :
+| Pièce | Quand | Porte | Lucarnes |
+|---|---|---|---|
+| DPC1 plan de situation | toujours | oui | oui |
+| DPC2 plan de masse coté | si le volume change | non | oui |
+| DPC3 coupe | si le profil du terrain change | non | non (utile pour montrer la pente) |
+| DPC4 façades et toitures, avant et après | si on les modifie | façade sur rue | façade et plan de toit |
+| DPC5 aspect extérieur | si DPC4 ne suffit pas | photo de la porte, matière, couleur | détail de la lucarne |
+| DPC6 insertion, DPC7 photo de près, DPC8 photo de loin | si visible de l'espace public, ou secteur protégé | oui si sur rue | oui |
+| DPC11 notice des matériaux | secteur protégé ou restauration | si secteur protégé | si secteur protégé |
+Une déclaration par projet ou une seule pour les deux : à demander en mairie.
+
+*Porte et lucarnes.* Lucarne gerbière : sa face avant est dans le plan du mur de façade et coupe la ligne d'égout (définition officielle non trouvée : à vérifier). Une lucarne crée de la surface de plancher quand elle fait passer une bande de comble au-dessus de 1,80 m ; son emprise est nulle si elle ne dépasse pas le mur. Les fiches-conseils des services du patrimoine (UDAP : lucarne plus haute que large, de 110 × 200 à 140 × 250 cm, 120 cm de large au plus, axée sur les baies) sont des **conseils, pas des règles** : l'app ne les applique jamais seule ; seul l'article saisi du PLU est contrôlé (F-105).
+
+*Précédents dans la rue* (F-111). Un précédent est une menuiserie semblable au projet, photographiée depuis la rue, avec l'endroit de prise, un numéro de rue facultatif, « Autorisée en mairie ? » (Oui / Non / Je ne sais pas) et la date si connue. Seuls les précédents « Oui » ou « Je ne sais pas » sont proposés dans la notice, en une phrase : « menuiserie de même aspect au n° … de la rue » ; un « Je ne sais pas » y est écrit « autorisation non vérifiée ». La notice porte toujours : « Un précédent aide mais ne donne pas droit : l'architecte des Bâtiments de France juge chaque façade ». L'app conseille un rendez-vous conseil avec les services du patrimoine (UDAP) avant le dépôt. Si l'avis est défavorable, le demandeur peut saisir le préfet de région dans les 2 mois (source : DRAC, « Recours au préfet pour les avis émis dans les espaces protégés », à revérifier). Jamais « accordé d'avance » ni « conforme ».
 
 **IA.** L'IA locale d'abord, y compris pour les images : les modèles d'Apple intégrés à l'iPhone ; un modèle ouvert téléchargeable seulement si un essai sur l'iPhone du client le justifie. DeepSeek V4 seulement sur demande, avec un compte validé, l'offre Pro et un accord qui dit quoi et où. Texte et photos partent tels quels ; un scan ou un plan part en images rendues et en cotes écrites (aucun modèle DeepSeek ne lit un fichier 3D). Quota compté en demandes ; une demande échouée n'est pas décomptée ; budget mensuel global avec coupure.
 
@@ -1104,6 +1469,8 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 | Photos brutes d'un scan complet | iPhone | effacées après reconstruction réussie |
 | Carnet du véhicule | iPhone | jusqu'à suppression |
 | Relevé de maison, terrain, documents du dossier | iPhone (l'adresse part seulement vers le cadastre et le portail de l'urbanisme) | jusqu'à suppression |
+| Relevé brut de la maison (3D, salles, niveaux), corrections, photos du dossier avec endroit de prise | iPhone, illisible iPhone verrouillé sauf le brouillon en cours ; dans la sauvegarde de l'iPhone ; position retirée des photos exportées ; repérage jamais exporté (F-99) | jusqu'à suppression ; salle supprimée en corbeille 30 jours |
+| Façade à plat, photo du magasin, règles du PLU saisies, projets de travaux | iPhone | jusqu'à suppression |
 | Correction de l'imprimante par matière | iPhone | permanente |
 | Compte (e-mail, offre, quota) | service en ligne (F-51) | jusqu'à suppression du compte |
 | Demandes à l'IA en ligne | service en ligne : compteur et coût seulement, sans contenu | 12 mois (hypothèse) |
@@ -1137,6 +1504,13 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 - **Pièces de sécurité** : refusées par l'IA et rappelées à l'export (freinage, direction, ceinture, siège enfant, coussin gonflable, carburant, levage).
 - **Contact alimentaire, jouets, personnes scannées, pièces de marque, objets dangereux** : voir F-49 et F-35.
 - **Bâtiment** : clause « Forge aide à dessiner, l'utilisateur ou un professionnel relit et valide » ; Forge n'est jamais présenté comme auteur du projet ; blocage à 150 m² ; jamais « conforme », « garanti », « accepté par la mairie ». Une clause ne supprime pas toute responsabilité envers un consommateur en France : avis d'un juriste avant la vente.
+- **Maison (complément du 29/12)** : un plan coté avec portes, fenêtres et salles aide un cambrioleur : fichiers illisibles iPhone verrouillé (sauf le brouillon du relevé en cours, F-98), repérage du relevé jamais exporté, export du dossier limité aux documents demandés, « Maison complète » derrière Face ID (F-99). La sauvegarde de l'iPhone contient le plan et les photos, parce qu'on ne refait pas ce travail ; les prises brutes des scans n'y vont pas (F-80) ; l'écran « Où sont mes données » le dit et conseille la sauvegarde chiffrée.
+- **Projets de mairie (complément du 29/12, 11 h 50)** : l'image « après » porte « Photomontage du projet » ; aucune retouche par IA générative, la photo « avant » n'est jamais modifiée (F-95) ; une règle du PLU saisie donne « respecte la règle saisie » ou « ne respecte pas », jamais « conforme » (F-105) ; les vues sur le voisin sont des repères, jamais un avis (F-107) ; porte déjà achetée en secteur protégé : l'app conseille de demander l'avis avant la pose (F-106).
+- **Autorisations de l'iPhone** : caméra, micro et dictée, position et boussole, Face ID : chacune demandée au premier usage, avec une phrase qui dit pourquoi.
+- **Photos de voisins et de passants** : une personne reconnaissable a droit à son image (article 9 du Code civil) : floutage proposé des visages et des plaques, jamais des bâtiments, que le dossier doit montrer. Le propriétaire d'un bâtiment photographié ne peut s'y opposer qu'en cas de « trouble anormal » (Cour de cassation, 2004, à confirmer). Une photo prise depuis chez le voisin demande son accord écrit. Position GPS retirée des photos exportées.
+- **Photos des maisons voisines (F-111)** : prises depuis l'espace public seulement, jamais depuis chez un voisin sans son accord ; cadrées sans personne ; visages et plaques repérés, floutage proposé avant l'export ; le numéro de rue est tapé par l'utilisateur et ne sort que dans la notice qu'il exporte ; position GPS retirée des photos exportées.
+- **Responsabilité d'un plan faux** : c'est le demandeur qui signe et atteste ; une erreur qui fait passer sous un seuil peut mener à des travaux sans la bonne autorisation (sanctions du Code de l'urbanisme). D'où : marges affichées et « Près d'un seuil » (F-100), cotes « déduite » distinguées, « à faire relire », jamais « conforme ». Conditions d'utilisation et clause relues par un juriste avant la vente (une clause peut être jugée abusive face à un particulier). Forge prépare des éléments, il ne tient pas le carnet d'information du logement.
+- **Brevets** : chercher l'existant avant toute démonstration publique (en Europe, montrer une idée en public peut détruire sa nouveauté) pour : chaque porte mesure un mur, l'inventaire dicté, la pause utile, les deux surfaces expliquées, la niche qui devient une pièce.
 - **App Store** : message caméra qui cite tous les usages ; fiche « données collectées » exacte ; accord explicite avant envoi à une IA tierce ; adresse et téléphone professionnels affichés pour un vendeur en Europe.
 
 ## 9. Contraintes données par le client
@@ -1175,6 +1549,8 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 - Vente d'objets physiques, suivi de colis, factures faites par Forge (Apple fait les reçus).
 - Envoi direct à l'imprimante par le réseau.
 - Galerie publique et communauté en ligne.
+- Tour complet de la maison dehors : jamais demandé (une maison du client a un ou deux côtés collés, 29/12) ; les côtés collés passent par F-101.
+- Avant / après fabriqué par une IA qui dessine ou retouche la photo.
 
 ## 11. Priorités et dépendances
 | Identifiant | Nom | Priorité | Dépend de | Signature |
@@ -1208,12 +1584,12 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 | F-26 | Carnet du véhicule | indispensable | F-38, F-11, F-42 (carnets par client seulement) | oui (S4) |
 | F-27 | L'IA de l'iPhone d'abord | indispensable | — | non |
 | F-28 | DeepSeek V4 en renfort, avec ton accord | indispensable | F-27, F-41, F-47, F-51 | non |
-| F-29 | Relever ma maison | indispensable | F-38 | oui (S5) |
+| F-29 | Relever ma maison | indispensable | F-85, F-38 | oui (S5) |
 | F-30 | Confirmer les cotes de la maison | indispensable | F-29 | oui (S5) |
-| F-31 | Plans cotés et surfaces | indispensable | F-30, F-47 (mise à jour des seuils) | oui (S5) |
-| F-32 | Maquette imprimable de la maison | indispensable | F-31, F-25 | oui (S5) |
-| F-33 | Imaginer une extension | indispensable | F-31, F-27, F-28, F-53 | non |
-| F-34 | Préparer les documents du dossier de mairie | indispensable | F-31, F-47, F-49, F-53 | non |
+| F-31 | Plans cotés et surfaces | indispensable | F-30, F-47 (mise à jour des seuils), F-89, F-90, F-91, F-108 | oui (S5) |
+| F-32 | Maquette imprimable de la maison | indispensable | F-31, F-25, F-86, F-16 | oui (S5) |
+| F-33 | Imaginer une extension | indispensable | F-31, F-27, F-28, F-53, F-96, F-108, F-95 | non |
+| F-34 | Préparer les documents du dossier de mairie | indispensable | F-49, F-53, F-93, F-95, F-106, F-110 ; F-47 (mise à jour seulement) ; surface créée : F-31, F-100 | non |
 | F-35 | Personne ou animal : figurine et personnage animé | indispensable | F-48, F-49 | non |
 | F-36 | Poupée articulée | indispensable | F-35 | non |
 | F-37 | Décor pour jeu vidéo | indispensable | F-03, F-29, F-35 | non |
@@ -1264,6 +1640,34 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 | F-83 | L'attente qui travaille | utile | F-76 | non |
 | F-84 | Un seul scan pour tous les modes | indispensable | F-69 à F-77, F-81 | non |
 | X-SCAN | Réparation du scan : remplacée le 29/12 par F-68 à F-84 | indispensable | F-84 | non |
+| F-85 | Relever un niveau, salle après salle | indispensable | F-98, F-38 | non (extension de S5 proposée, hypothèse 32) |
+| F-86 | Les niveaux empilés | indispensable | F-85 | non |
+| F-87 | Revoir la maison en 3D | indispensable | F-29 | non (extension de S5 proposée) |
+| F-88 | La fiche de salle | indispensable | F-85, F-87, F-38 | non |
+| F-89 | L'épaisseur de chaque mur | indispensable | F-85, F-87, F-30, F-101 | non (extension de S5 proposée) |
+| F-90 | Les ouvertures : fenêtre oubliée, embrasure | indispensable | F-87, F-30 | non |
+| F-91 | Les éléments fixes | indispensable (meubles hauts : utile) | F-87, F-30 | non |
+| F-93 | Les photos du dossier, avec le viseur | indispensable | F-53, F-99, F-96, F-106 | non |
+| F-96 | Les règles du dossier revues : deux surfaces | indispensable | F-108, F-53, F-47 (mise à jour des seuils seulement) | non (extension de S5 proposée) |
+| F-97 | Le scan qui ne chauffe plus | utile | F-68 ; relevé de maison : F-85, F-30 | non |
+| F-98 | Reprendre après une coupure | indispensable | F-38 | non |
+| F-99 | Vie privée des photos et du plan de la maison | indispensable | F-48 | non |
+| F-100 | Près d'un seuil | indispensable | F-96, F-89 | non (extension de S5 proposée) |
+| F-101 | Mur mitoyen ou non relevé | indispensable | F-29 | non |
+| F-102 | La niche devient une pièce | utile | F-91, F-55 | non |
+| F-94 | Façades relevées | indispensable | F-29, F-30, F-101 | non |
+| F-95 | Avant / après | indispensable | F-94, F-93 | non |
+| F-103 | Changer une porte ou une fenêtre | indispensable | F-94, F-95 | non |
+| F-104 | Lucarnes sur le toit | indispensable | F-109, F-95, F-105, F-108 | non |
+| F-105 | Règles du PLU saisies | indispensable | F-53 | non |
+| F-106 | Formalité et pièces par projet | indispensable | F-96, F-53 | non |
+| F-107 | Vues sur le voisin | utile | F-101, F-110 | non |
+| F-108 | Le calcul des deux surfaces | indispensable | — | non |
+| F-109 | Le toit relevé : pente et fenêtres de toit | indispensable | F-94, F-101, F-30 | non |
+| F-110 | Poser la maison sur la parcelle | indispensable | F-53, F-29 | non |
+| F-111 | Les portes de la rue | indispensable | F-93, F-103, F-106 | non |
+
+F-92 manque volontairement dans la partie 6 : c'est une évolution (partie 12). F-94 et F-95, autrefois évolutions, sont des fiches depuis le 29/12 (11 h 49).
 
 Depuis le 29/12, X-SCAN est construit par F-68 à F-84. Critère pour le tenir pour livré : sur l'iPhone du client, 5 relevés de bord sur 5 donnent un contour, et 3 scans complets sur 3 donnent une forme à l'échelle.
 
@@ -1285,6 +1689,8 @@ Depuis le 29/12, X-SCAN est construit par F-68 à F-84. Critère pour le tenir p
 - Envoi direct à l'imprimante.
 - Découpe automatique d'une pièce ou d'une maquette trop grande en morceaux à tenons, en fiche à part (aujourd'hui une règle dans F-16 et F-32).
 - Personnages : animations course, saut, attaque ; passage vers les squelettes standard des moteurs de jeu ; textures au lieu des couleurs ; pinceau pour repeindre une zone.
+- 29/12 (cycle 4, maison) : l'aspect des murs (F-92 : les photos habillent la 3D ; coupé par défaut, à cause du poids et de la chaleur ; jamais exporté sans accord) (F-94 « Façades relevées » et F-95 « Avant / après » sont devenues des fiches indispensables le 29/12 à 11 h 49) ; le tour complet des façades (écarté : maison mitoyenne) ; le tour qui se referme (dedans et dehors comparés mur par mur ; écarté : maison mitoyenne) ; la maquette qui s'ouvre comme un tiroir (un bloc par niveau, extension amovible) ; le contour d'abord, les salles ensuite ; répondre à la lettre de la mairie (pièces complémentaires rapprochées de l'existant) ; la carte des murs épais (avertir avant d'ouvrir un mur épais, jamais « non porteur ») ; le gros plan d'un élément recalé dans la salle ; la feuille pour les voisins (avec leur accord écrit) ; le carnet de la maison (travaux, factures, photos par élément ; Forge prépare, il ne tient pas le carnet légal) ; la coupe du mur d'1 m.
+- 29/12 (cycle 4, porte et lucarnes) : la lucarne vue de biais, insérée en 3D dans une photo prise dans Forge (repli tant que ce n'est pas prouvé : vue de face seule) ; la vitre de la porte détourée seule au lieu d'être marquée au doigt ; espacement et nombre de lucarnes proposés d'après la longueur du toit.
 - 29/12 (cycle 3, scan) : le coin palpeur (toucher la pièce avec le coin de l'iPhone pour prendre une cote, même sur du translucide ; à essayer sur une règle avant de promettre, plusieurs mm d'erreur attendus) ; la place vide d'abord (montrer la feuille sans la pièce, puis ce qui change dessine le contour extérieur ; ne donne pas le creux) ; le scan sur ordonnance (seules les vues utiles selon la forme annoncée) ; l'image fantôme pour se recaler après un repère perdu ; l'objet d'essai noté (un objet mat de taille connue, pas une canette, trop brillante) ; l'essayage grandeur nature (l'aperçu existe déjà, à présenter comme un aperçu, jamais comme une cote) ; boutons de volume pour scanner avec des gants.
 
 ## 13. Hypothèses et questions ouvertes
@@ -1303,7 +1709,7 @@ Depuis le 29/12, X-SCAN est construit par F-68 à F-84. Critère pour le tenir p
 12. Le feutre (F-18) est faisable : un essai le vérifie avant de le promettre ; sinon, zone touchée au doigt.
 13. Critère du contrôle de fin : 8 bouchons sur 10 au premier essai, trous de 15 à 80 mm, surface plate, PLA, après la plaque test.
 14. Seuils : passage d'office au plan de mesure sous 15 mm ; alerte d'asymétrie au-delà de 2 mm ; petit objet standard sous 3 cm ; écart de cote de maison signalé au-delà de 10 cm ; plaque test de 10 minutes ; anneau d'essai de 3 à 5 mm.
-15. Bâtiment : alerte à 140 m², arrêt à 150 m² de surface de plancher ; seuils de déclaration préalable à 20 et 40 m² ; règles de calcul des surfaces à vérifier dans les textes.
+15. ~~Bâtiment : alerte à 140 m², arrêt à 150 m² de surface de plancher ; seuils de déclaration préalable à 20 et 40 m² ; règles de calcul des surfaces à vérifier dans les textes.~~ Barrée le 29/12 : remplacée par 28 et la partie 7.
 16. Cadastre et règlement de la commune tirés des données publiques en ligne ; sinon capture importée.
 17. Quotas d'IA en ligne comptés en demandes ; budget global de 20 $ au départ avec coupure automatique.
 18. Sauvegarde par archive dans Fichiers et rappel d'expiration à 7 jours ; anciens projets gardés en lecture seule.
@@ -1334,22 +1740,93 @@ Tranchées le 29/12 par les recommandations (délégation du client), à confirm
 17. « Garder cet essai » : le client dépose lui-même le fichier dans le dossier de son Mac relié au projet ; rien ne part seul.
 18. Compléter un scan et retourner la pièce (F-78) : utiles, promis seulement après un essai réussi sur l'iPhone.
 
+Tranchées le 29/12 au matin (maison, extérieur, dossier, chaleur) par les recommandations, à confirmer par le client :
+21. Retirée le 29/12 à 11 h 47 : « chaude » était une erreur de dictée du client (voir 34).
+22. Répondu le 29/12 à 11 h 50 : une maison a un ou deux côtés collés au voisin (laquelle des deux : question 16). F-101 devient indispensable ; l'app ne demande jamais de faire le tour complet.
+23. Répondu le 29/12 à 11 h 50 : porche ou garage ; mais à 11 h 49 le client a donné deux projets qui passent avant (voir 35). L'emprise au sol vient après la façade et le toit.
+24. Un niveau à la fois par défaut, un relevé par niveau ; le niveau d'un trait n'est proposé qu'après l'essai sur l'iPhone ; salle par salle reste toujours possible.
+25. Les niveaux se calent par l'escalier, sinon à la main par deux repères communs.
+26. La 3D sert à voir ; on corrige sur le plan à plat ou dans une liste (une cloison de 10 cm est trop fine à toucher en 3D).
+27. Le relevé brut est gardé à côté des corrections, jamais écrasé ; une cote mesurée n'est jamais écrasée par un nouveau relevé.
+28. Seuils : la marge « Près d'un seuil » remplace l'alerte fixe à 140 m² ; le seuil de 5 m² reste à sourcer dans les textes ; photos de loin d'une déclaration préalable, porche et corps de cheminée dans les surfaces : à vérifier.
+29. Aucun seuil de 124 m² n'existe dans les sources lues ; l'app explique 150 m² (architecte, permis seulement) et l'ancien seuil de 170 m².
+30. Photos : l'endroit de prise reste dans l'app pour le plan, il est retiré des photos exportées ; floutage des visages et des plaques proposé, jamais imposé.
+31. La même règle de chaleur vaut pour le scan d'une pièce et le relevé de maison ; la pause sert à prendre des cotes au mètre.
+32. Signature : aucune nouvelle. « La maison revue et juste » (F-87, F-89, F-96, F-100) est proposée comme extension de S5, à confirmer par le client.
+33. Les idées montrées au client le 29/12 (chaque porte mesure un mur, inventaire dicté, ce que je n'ai pas vu, deux surfaces expliquées, viseur du dossier, pause utile, la niche devient une pièce) sont gardées sauf refus ; leurs détails sont des hypothèses.
+
+Tranchées le 29/12 à 11 h 50 (porte, lucarnes, mitoyenneté) par les recommandations, à confirmer par le client :
+34. Le vrai problème du client est « le scan de la pièce toute seule ne fonctionne pas » : il relève du chantier F-68 à F-84, déjà décrit. F-97 (chauffe) est gardée, priorité « utile », et se corrige sur le scan existant, sans attendre le filet vivant.
+35. Premiers projets de mairie, sur deux maisons différentes (client, 29/12 à 12 h 10) : 1. à Saint-Pol-de-Léon, la porte d'entrée en bois marron remplacée par la porte aluminium gris anthracite vitrée déjà achetée, pour isoler ; 2. à Janzé, des lucarnes gerbières à la place d'une partie des fenêtres de toit ; 3. ensuite, le porche ou garage (maison à préciser).
+36. Janzé (lucarnes) : la parcelle porte au PLU la mention « ancien bâtiment agricole reconverti en maison d'habitation » (le « classé AA » du client, 29/12 à 12 h 10). La maison est donc probablement en zone agricole (A), bâtiment repéré pouvant changer de destination, et non en zone UC : les règles UC 11 lues le 29/12/2026 (ouvertures « plus hautes que larges judicieusement disposées », lucarnes pas plus longues, ensemble, que la moitié de la toiture, châssis de toit encastrés) ne s'appliquent peut-être pas. À vérifier : règles de la zone A et des bâtiments repérés, et PLU de 2014 toujours en vigueur. « Alignées sur les ouvertures du dessous » : l'axe de chaque lucarne tombe sur l'axe d'une baie de l'étage du dessous, à 5 cm près par défaut. Le sens exact attend l'article que le client enverra. Règles lues : materiaux/regles-janze.md.
+37. « Plus haute que large » se mesure sur la baie de la lucarne (hauteur sur largeur), sauf si l'article dit autre chose.
+38. Secteur protégé : les deux maisons sont concernées par les Bâtiments de France (client, 29/12 à 12 h 06 et 12 h 10). Janzé : église Saint-Martin et menhir de la Pierre aux Fées inscrits (janze.fr, lu le 29/12/2026). Saint-Pol-de-Léon : règlement local (PLU, éventuel site patrimonial remarquable) non lu. Dans les deux cas : avis de l'architecte des Bâtiments de France, instruction en 2 mois, pièces DPC6, DPC7 et DPC8 exigées ; la porte alu peut être refusée. Pour les autres utilisateurs, l'app cherche à partir de l'adresse dans les données publiques de l'urbanisme (servitudes) et montre ce qu'elle trouve, « à vérifier en mairie » (F-106).
+39. La façade sur rue se relève par une photo redressée et deux cotes au mètre, pas par le laser (il porte à 5 m environ, une façade se voit du trottoir d'en face).
+40. Les fenêtres de toit se relèvent dans les combles, depuis le mur mitoyen ; la pente se mesure en posant l'iPhone sur le rampant, sinon se tape.
+41. Porte de Saint-Pol-de-Léon, bois marron vers aluminium gris anthracite vitré : matière et couleur changent, ce n'est pas à l'identique, donc déclaration préalable probable ; en secteur protégé, DPC6, DPC7, DPC8 et DPC11 demandées. L'isolation, but du client, s'écrit dans la notice ; elle ne dispense d'aucune pièce.
+42. Une déclaration préalable par projet : les deux maisons sont dans deux communes, donc deux dossiers déposés dans deux mairies.
+43. L'image « après » porte « Photomontage du projet » ; aucune IA ne retouche la photo.
+44. Une lucarne crée environ 1 à 1,5 m² de surface de plancher (ordre de grandeur, cotes supposées) ; Forge calcule le vrai chiffre (F-108).
+45. Les repères de vue sur le voisin (1,90 m et 0,60 m) s'affichent sans trancher ; vue sur la rue non contrôlée.
+46. Le calcul des surfaces est une brique à part, sans dépendance (F-108) ; les hauteurs sous rampant y sont saisies, sans attendre les niveaux empilés (F-86).
+
+Tranchées le 29/12 à 12 h 10 (deux maisons, précédents) par les recommandations, à confirmer par le client :
+47. Plusieurs bâtiments par utilisateur : un projet maison par bâtiment, chacun avec son adresse, son secteur protégé et ses règles saisies (F-29).
+48. Les portes de la rue (F-111) : un précédent appuie la demande sans donner de droit ; seuls les précédents « autorisée : oui » ou « je ne sais pas » vont dans la notice ; l'app conseille un rendez-vous conseil avec les services du patrimoine avant le dépôt, et rappelle le recours au préfet de région sous 2 mois en cas de refus (source à revérifier).
+49. Les précédents les plus proches du monument comptent le plus ; l'app ne les classe pas, l'utilisateur les choisit.
+
+**Paris à prouver sur l'iPhone avant d'en dépendre (maison et chaleur)**
+| Pari | Plus petit essai | Résultat qui fait abandonner | Repli | Plus proche existant |
+|---|---|---|---|---|
+| Chaque porte mesure un mur (F-89) | 3 portes (cloison de 10 cm, mur de 50 cm, mur d'1 m) filmées des deux côtés, épaisseur comparée au mètre | plus de 15 cm d'écart (le mur n'est plus classé juste) ou salles raccrochées à plus de 10 cm | épaisseur saisie au mètre ; salle placée à la main | applis de relevé qui raccordent les salles ; aucune trouvée qui lise l'épaisseur à la porte |
+| Niveau d'un trait (F-85) | le rez-de-chaussée relevé sans s'arrêter ; plus grande longueur intérieure comparée au mètre | plus de 20 cm d'écart sur 10 m, ou salles superposées | un relevé par salle, raccordé par une porte commune | relevé de plusieurs salles prévu par Apple, conseillé de plain-pied et sous environ 186 m² |
+| Calage des étages par l'escalier (F-86) | monter l'escalier en relevant ; comparer la cage d'escalier en bas et en haut | décalage de plus de 15 cm, ou étage mal reconnu | calage à la main par deux repères communs | Polycam : plusieurs niveaux par l'escalier |
+| Fenêtre au fond d'une embrasure d'1 m (F-90) | relever la salle où la fenêtre a été oubliée | ni fenêtre ni passage trouvé à cet endroit | « Ajouter une fenêtre » en visant le cadre, largeur au mètre | Magicplan, RoomScan : ajout à la main |
+| Chauffe réglée (F-97) | 3 minutes de scan sur 2 objets (5 et 30 cm), avant puis après les corrections, essai gardé en « mesures seules » (F-68) | « chaud » atteint en 3 minutes après corrections, ou moins de 28 images par seconde | pause utile plus tôt ; scan guidé pour les petites pièces | aucun chiffre publié : à mesurer |
+| Façade redressée à 2 cm près sur 5 m (F-94) | photo de la façade du client depuis le trottoir d'en face, 4 coins, 2 cotes au mètre ; comparer 3 autres longueurs mesurées au mètre | plus de 2 cm d'écart sur 5 m, ou coins introuvables | plus de cotes au mètre ; façade dessinée aux cotes, photo en fond | applis de redressement de façade ; aucune trouvée qui cote pour la mairie |
+| Porte posée réaliste (F-103) | photo du magasin de la porte alu, posée dans la baie de la façade redressée | fond du magasin visible, ou porte déformée au point qu'on ne la reconnaît pas | vitre en gris uni, cadre seul ; dessin de la porte aux cotes | photomontages faits à la main par les artisans |
+| Pente mesurée (F-109) | iPhone posé sur 2 rampants, comparé à un rapporteur | plus de 1° d'écart | pente tapée | applis « niveau » de l'iPhone |
+
 Questions ouvertes du 29/12 :
 7. Pièce ronde : répondu le 29/12, « Copie régulière aux cotes » (pas la forme exacte scannée).
 8. Outil de mesure : répondu le 29/12, le client a un pied à coulisse ; les demandes de cote de l'app parlent de pied à coulisse.
 9. Essai gardé sur trois objets (tasse mate, bol talqué, bol nu) avec la v0.022.00 : répondu le 29/12, oui.
+10. Quand le scan de la pièce toute seule échoue, que vois-tu à l'écran ? Envoie une capture. En attente (« chaude » était une erreur de dictée, hypothèse 34).
+11. Peux-tu faire le tour de ta maison dehors ? Répondu le 29/12 à 11 h 50 : un ou deux côtés collés (hypothèse 22).
+12. Ton premier projet pour la mairie ? Répondu le 29/12 : porche ou garage, après la porte alu et les lucarnes (hypothèses 23 et 35). Près d'un monument ou en secteur protégé ? Répondu le 29/12 à 12 h 06 et 12 h 10 : oui pour les deux maisons (hypothèse 38).
+13. Janzé : envoie l'extrait du PLU sur ta parcelle (zone et règles du bâtiment agricole reconverti) et l'article sur les lucarnes : « alignées sur les ouvertures du dessous » veut-il dire sur l'axe de chaque baie ? Et sans baie dessous ? En attente (hypothèse 36).
+14. Quelles sont les cotes de la porte alu (fiche du magasin) et celles de la baie actuelle ? En attente.
+15. Combien de fenêtres de toit deviennent des lucarnes, et peux-tu monter dans les combles pour les mesurer ? En attente.
+16. Laquelle des deux maisons a un ou deux côtés collés au voisin ? En attente (hypothèse 22).
+17. Portes de la rue : sais-tu si celles d'en face, du bout de la rue et de ta voisine ont été autorisées en mairie, et quand ? En attente (hypothèse 48).
+
+**Points de la relecture du 29/12 non repris tels quels**
+- B4, C3 (cadence d'enregistrement), C15 (qui lit la dictée), C19 (textes des autorisations), R6 : détails techniques, listés dans la partie 14, « À trancher dans la spécification technique ».
+- B7 : la carte 10 n'attend plus de réponse sur la chaleur (erreur de dictée) ; la correspondance des 4 états et la cadence sont écrites dans F-97, le reste dans la partie 14.
+- C9 : F-96 ne dépend pas de F-86 ; les hauteurs sous rampant se saisissent dans F-108, ce qui garde la porte et les lucarnes avant les niveaux empilés.
+- C2 : F-100 et F-60 ne sont pas ajoutés à F-97 ; la cote proposée en pause est la suivante de F-30 pour une maison, une cote tapée pour une pièce.
+- C17 : la pose de la maison sur la parcelle est une fiche à part (F-110), F-53 étant déjà pleine.
+- R3 et R8 : sans objet, F-94 est indispensable et le premier dossier est connu (porte).
 
 ## 14. Consignes pour skill-plan-dev
+- **29/12, 11 h 50, maison, porte, lucarnes (remplace l'ordre du 29/12 matin).** Le scan de la pièce seule qui ne marche pas, vrai problème du client, relève du chantier F-68 à F-84 (consigne « 29/12, scan » ci-dessous). Pour la maison, dans cet ordre :
+  1. Relevé juste des salles à leur place et revue en 3D : F-98, F-85 (d'abord « Salle suivante » à la porte ; changement de salle seul après l'essai), F-29, F-87, F-88. F-108 (calcul des surfaces, sans iPhone) peut se faire en même temps.
+  2. Façade relevée, porte, avant/après et dossier de la porte (maison de Saint-Pol-de-Léon) : F-30, F-101, F-94, F-53, F-110, F-96, F-106, F-99, F-93, F-95, F-103, F-111 (portes de la rue), F-34.
+  3. Toit, lucarnes, règles du PLU et dossier des lucarnes (maison de Janzé) : F-109, F-105, F-104, F-107.
+  4. Épaisseurs, éléments fixes, niveaux : F-89, F-90, F-91, F-86, F-31, F-100, F-102, F-32.
+  5. Porche ou garage : F-33, puis F-52.
+  6. Chauffe : F-97, mesurée par l'essai gardé en « mesures seules » (F-68).
+  Faire l'essai sur l'iPhone du niveau d'un trait, du calage par l'escalier, de « chaque porte mesure un mur », de la façade redressée, de la porte posée et de la pente (partie 13) avant d'en faire dépendre une fiche. Rien de 124 m² : ni seuil, ni texte, sauf pour expliquer qu'il n'existe pas. Une règle marquée « à vérifier » ou « à sourcer » en partie 7 s'affiche avec cette mention. Pas de développement avant l'accord du client. Détail : echanges/cycle4-relecture-specification.md, echanges/cycle4-tour2-ingenieur-porte-lucarnes.md, echanges/cycle4-audit-maison.md.
 - 29/12, scan : livrer d'abord ce qui est sûr sans iPhone et ce qui permet de rejouer un essai (F-68, F-80, F-79, F-75, F-69), puis le filet vivant (F-71, F-73, F-70), puis les prises nettes et le recalcul à deux voies (F-72, F-76, F-77). Aucun seuil du scan ne se règle sans essai gardé. Ne jamais écrire qu'une cote vient du scan. Détail technique : echanges/cycle3-audit-scan.md et echanges/cycle3-tour1-contradicteur.md.
 - 28/12 : livrer d'abord F-56 (la pièce sort entière), puis F-57/F-58/F-61, puis l'accueil simple F-67. Règle : une fonction n'apparaît à l'accueil que si elle marche de bout en bout sur l'iPhone. F-62 seulement après un essai sur de vrais scans.
 - **Premier chantier choisi par le client : que la pièce rentre.** Commencer par F-38, F-25, F-16, F-17, puis l'essai de faisabilité de F-18, avec F-05 et F-06 qui ne dépendent que de Combler (F-08), pas du scan en panne.
 - **Réparation du scan** (Combler, Réparer, Miroir, Copier) : depuis le 29/12, décrite par F-68 à F-84 et planifiée à partir de la v0.022.00. Critère pour la tenir pour livrée : sur l'iPhone du client, 5 relevés de bord sur 5 donnent un contour et 3 scans complets sur 3 donnent une forme à l'échelle. F-04 est le contrôle de fin du parcours, pas un préalable.
 - **Idées signature à ne pas perdre** : S1 « ça rentre ? » et feutre ; S2 scan honnête et plan de mesure ; S3 Ajouter à un objet ; S4 carnet du véhicule ; S5 maison : relevé, plans, maquette.
 - **Règles critiques** : l'IA remplit une fiche, le moteur construit ; garde-fous et corrections chiffrées de la partie 7 ; cotes grises et noires ; une version ne remplace jamais la précédente ; corriger n'est jamais payant ; IA locale d'abord, DeepSeek seulement avec accord ; clé DeepSeek jamais dans l'app ; blocage à 150 m² ; case « J'ai vérifié ce plan » ; vocabulaire pièce, objet, salle, niveau, bâtiment, documents du dossier.
-- **Dépendances partielles** : la dépendance à F-28 de F-09, F-12, F-13, F-33 et F-52 ne vaut que pour le bouton « Demander à l'IA en ligne » ; celle de F-15, F-31 et F-34 à F-47 ne vaut que pour la mise à jour à distance (les listes sont d'abord livrées avec l'app) ; F-13 n'a besoin de F-11 que pour le scan d'objet (la pince s'en passe) ; F-26 n'a besoin de F-42 que pour les carnets par client.
+- **Dépendances partielles** : la dépendance à F-28 de F-09, F-12, F-13, F-33 et F-52 ne vaut que pour le bouton « Demander à l'IA en ligne » ; celle de F-15, F-31 et F-34 à F-47 ne vaut que pour la mise à jour à distance (les listes sont d'abord livrées avec l'app) ; F-13 n'a besoin de F-11 que pour le scan d'objet (la pince s'en passe) ; F-26 n'a besoin de F-42 que pour les carnets par client ; F-34 n'a besoin de F-31 et F-100 que pour un dossier avec surface créée ; F-97 n'a besoin de F-85 et F-30 que pour le relevé de maison.
 - **Photo vers 3D** est supprimé : retirer la carte, l'écran et le téléchargement du modèle photo de 840 Mo ; le scan de Copier reste.
 - **IA locale** : modèles d'Apple intégrés d'abord ; un modèle ouvert seulement après un essai concluant sur l'iPhone du client (licence vérifiée).
-- **Ordre du bâtiment voulu par le client** : relever sa maison (F-29 à F-32), puis extension (F-33), puis maison neuve (F-52) ; documents du dossier (F-34) après la vérification des cotes.
+- **Ordre du bâtiment voulu par le client** : depuis le 29/12 à 11 h 50, celui du premier point (porte et lucarnes avant le porche ou garage ; maison neuve F-52 en dernier) ; documents du dossier (F-34) après la vérification des cotes utiles au projet.
 - **Compte Apple** : gratuit jusqu'à la publication ; les versions sont livrées par installation depuis le Mac du client, le week-end, et l'app expire en 7 jours (d'où F-39). L'abonnement (F-42), la fiche App Store (F-45) et l'essai à distance attendent l'achat du compte payant, fait seulement après des tests concluants. Le service en ligne, la console, les comptes et DeepSeek peuvent servir au client seul avant.
 - **À vérifier avant toute mise en vente**
   - Juriste : clause de responsabilité du bâtiment (elle ne protège pas de tout envers un consommateur) ; transfert de données vers la Chine et RGPD ; pièces de sécurité automobile et responsabilité de l'éditeur ; pièces de carrosserie protégées et logos ; scan de personnes et de mineurs.
@@ -1359,3 +1836,17 @@ Questions ouvertes du 29/12 :
   - Statut d'entreprise, assurance professionnelle, adresse et téléphone professionnels affichés en Europe.
   - Contrôle de fin F-04 atteint (8 bouchons sur 10) et 10 objets imprimés essayés en vrai.
 
+### À trancher dans la spécification technique
+Détails sortis de la spécification fonctionnelle (relecture du 29/12) :
+- Relevé de maison (B4) : brique d'Apple utilisée pour relever une salle et en assembler plusieurs ; repère de la session enregistré ou non (carte du lieu), utile à F-85 (raccrocher une salle), F-88 (relever à nouveau depuis une porte) et F-98 (se retrouver après une coupure) ; format du relevé brut gardé par niveau et sa place ; lecture des anciens relevés. À inscrire dans docs/DECISIONS.md.
+- Chaleur (B7, C3) : correspondance des 4 états de F-97 avec ceux que donne l'iPhone (normal, tiède, chaud, trop chaud ↔ nominal, fair, serious, critical) ; mesure de la cadence (images reçues par seconde, moyenne sur 5 s) ; format du mode « mesures seules » et cadence d'enregistrement de « Tout garder » (2 prises par seconde proposées) dans F-68.
+- Dictée des cotes (C15) : reconnaissance vocale d'Apple sur l'iPhone ; lecture des nombres par règles dans AIKit, testée sans iPhone.
+- Autorisations (C19) : textes en français dans Config/Info.plist pour la caméra, le micro, la reconnaissance vocale, la position (boussole comprise) et Face ID.
+- Protection des fichiers (F-98, F-99) : niveau de protection complet, sauf le brouillon du relevé en cours (protégé jusqu'à la première ouverture) ; exclusion des prises brutes de la sauvegarde (F-80).
+- Moteur : calcul des surfaces (F-108), redessin par une cote mesurée et côté de l'épaisseur (partie 7), lucarnes construites aux cotes (F-104) dans GeometryKit, avec leurs tests ; test du PDF (un mur de 4,25 m au 1/100 = 120,5 points).
+- Façade et porte (F-94, F-95, F-103) : détection des 4 coins, redressement de la photo, pose de la photo du magasin par ses 4 coins et remise dans la photo d'origine (outils d'image d'Apple) ; détourage de la vitre à prouver ; pente par les capteurs de mouvement (F-109).
+- Photos (F-93, F-99) : mesure de netteté et d'exposition ; floutage des visages et lecture des plaques par les outils de vision d'Apple ; position retirée des photos exportées.
+- Règles du PLU (F-105) : lecture du texte d'une photo sur l'iPhone.
+- Services en ligne (R6) : cadastre public, portail national de l'urbanisme et ses servitudes (secteur protégé, F-106), Atlas des patrimoines ; à inscrire dans docs/DECISIONS.md.
+
+Document réalisé avec la méthode skill-projet-complet, © 2026 Rudolph Nativel.

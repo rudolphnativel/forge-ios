@@ -62,6 +62,15 @@ Le fil « essais sur l'iPhone » corrige le scan sur `main` (fichiers CaptureVie
 | v0.026.00 | Le bord du trou proposé, un seul scan pour tous les modes | F-81, F-84 | à faire |
 | v0.027.00 | Compléter un scan et retourner la pièce (après essai), réglage des seuils | F-78 | à faire |
 | v0.028.00 | Contrôle de fin du scan sur l'iPhone | F-04 | à faire |
+| v0.029.00 | Ma maison en 3D : salles à leur vraie place, un L reste un L, « Voir en 3D », deux maisons, surfaces calculées ; Face ID sur les exports de maison ; 3 essais maison | F-98, F-85 (1er temps), F-29, F-87, F-108 | à faire (spécification du 29/12, à relire par le client) |
+| v0.030.00 | Gérer mes salles (revoir, relever à nouveau, supprimer), cotes confirmées, murs mitoyens, façade cotée, photos protégées | F-88, F-30, F-101, F-94, F-99, F-53 | à faire |
+| v0.031.00 | La porte alu posée sur la façade, avant / après, formalité et pièces, photos du dossier, maison sur sa parcelle | F-96, F-106, F-93, F-95, F-103, F-110 | à faire |
+| v0.032.00 | Le dossier de la porte (Saint-Pol-de-Léon) prêt à déposer, avec les portes de la rue | F-111, F-34 (sans surface créée) | à faire |
+| v0.033.00 | Mes lucarnes contrôlées (Janzé) : toit relevé, règles du PLU saisies, vues sur le voisin ; sans export | F-109, F-105, F-104, F-107 | à faire ; attend l'article du PLU |
+| v0.034.00 | Épaisseur de chaque mur, fenêtre oubliée, cheminée, insert, radiateur, niche ; changement de salle seul si l'essai passe | F-89, F-90, F-91, F-85 (2e temps) | à faire |
+| v0.035.00 | Étages empilés, plans cotés, « Près d'un seuil », dossier des lucarnes | F-86, F-31, F-100, F-34 (surface créée, DPC2) | à faire |
+| v0.036.00 | Maquette de la maison, la niche devient une pièce, scan sans surchauffe | F-32, F-102, F-97 | à faire ; F-97 côté scan de pièce après la v0.028 |
+| v0.037.00 | Porche ou garage, puis maison neuve | F-33, F-52 | à faire |
 | v1.0 | Publication sur l'App Store | toutes | à faire |
 
 Ouverture anticipée possible : v0.026.00 (première version où tout l'indispensable est livré, scan fiable compris ; avant le 29/12 : v0.014.00).
@@ -293,3 +302,56 @@ Achat à l'unité, recharge de demandes, offre fondateur ; rotules de poupée ; 
 <!-- Reprise : v0.006, v0.007, v0.010 codées. PR #2 fusionnée ; PR #3 (v0.007 + v0.010) fusionnée dans main le 27/12 à 11 h 20. Clés réglées depuis la console (PR #4, plus rien dans Supabase) ; v0.011.00 création libre fusionnée (PR #6), à tester sur l'iPhone ; le client doit activer la console. Reste avant la v1.0 : F-42 abonnement (compte Apple payant), F-04 tests réels sur l'iPhone, passage v1.0 (contrôle complet + accord). -->
 
 Document réalisé avec la méthode skill-plan-dev, © 2026 Rudolph Nativel.
+
+## 4 bis. Chantier maison et dossier de mairie (complément du 29/12)
+Spécification : specification.md (F-85 à F-111, complément du 29/12, à relire par le client) ; spécification technique : specification-technique.md + lots 1 à 3 ; maquettes : maquettes/E-01, E-08, E-28, E-30, E-32, E-33. Débat : echanges/cycle4-plan-*.md (Ingénieur, Concepteur, Contradicteur ; liste du Contradicteur retenue).
+Ce chantier peut avancer en parallèle du chantier scan (v0.024 à v0.028) : fichiers séparés, sauf F-97 (FreeScanner) qui attend la v0.028 côté scan de pièce. Une seule chaîne de migrations des données (maison et F-68). Rien n'est développé avant le « oui » du client.
+
+### v0.029.00 Ma maison en 3D
+- Le client voit : ses deux maisons (Janzé, Saint-Pol-de-Léon) dans « Mes projets » ; un niveau relevé salle après salle (« Salle suivante ») avec les salles à leur vraie place ; une salle en L reste en L ; « Voir en 3D » sur la maison et sur chaque salle ; surface de plancher et emprise au sol.
+- Fonctionnalités : F-98, F-85 (premier temps), F-29, F-87, F-108
+- Dépend de : v0.017.00 (projets), rien du chantier scan
+- Tâches : garder le relevé brut d'Apple (jamais écrasé) et le convertir par le polygone du sol (fini l'enveloppe convexe) avec ouvertures et objets ; une seule session pour tout le niveau, carte du lieu écrite en fin de salle ; fusion des salles ; visionneuse 3D ; brique de calcul des surfaces dans GeometryKit avec ses tests ; migration des maisons existantes (épaisseur unique → par mur, T-21) ; écran « Essais maison » : façade (4 coins + 2 cotes), photo du magasin posée, secteur protégé cherché à partir de l'adresse.
+- Protections livrées avec : fichiers de la maison hors de l'app Fichiers et protégés ; Face ID sur les exports de maison déjà livrés ; « ce qui part » affiché avant toute recherche d'adresse ; reprise après coupure (brouillon toutes les 10 s) ; règle de chaleur du relevé (salle finie en l'état si trop chaud).
+- Contrôle : CI verte (compilation + tests GeometryKit) ; captures de l'app impossibles sans iPhone : le client regarde d'abord la vue 3D et le passage d'une salle à l'autre.
+- Tests du client sur l'iPhone :
+  1. Réglages : la version affiche v0.029.00.
+  2. Relève 3 salles voisines du rez-de-chaussée avec « Salle suivante » : sur le plan, les portes communes se touchent (moins de 10 cm d'écart).
+  3. « Voir en 3D » : tu tournes la maison au doigt, la cheminée et les fenêtres sont à leur place.
+  4. Une salle en L garde sa forme en L et sa surface s'affiche.
+  5. « Essais maison » : fais les 3 essais sur l'une de tes deux maisons.
+  Si tu n'en fais qu'un : le 2.
+- Encore fictif : épaisseurs (une valeur par défaut), façades, dossier.
+- Statut : à faire
+
+### v0.030.00 Mes salles et ma façade cotée
+- Le client voit : la fiche de chaque salle (revoir, relever à nouveau avec comparaison avant/après, supprimer avec « Annuler » 10 s, renommer) ; la liste des cotes à confirmer ; les murs mitoyens marqués ; la façade sur rue redressée et cotée (photo + 4 coins + 2 cotes au mètre).
+- Fonctionnalités : F-88, F-30, F-101, F-94, F-99, F-53
+- Dépend de : v0.029.00
+- Protections : position retirée des photos exportées, floutage des visages et des plaques proposé, photos de maison rangées hors de l'app Fichiers.
+- Tests : 1. version v0.030.00 ; 2. relève à nouveau une salle : l'ancienne et la nouvelle s'affichent côte à côte, tu choisis ; 3. supprime une salle puis touche « Annuler » : elle revient ; 4. façade de Saint-Pol-de-Léon : la largeur de la porte affichée est à 2 cm près de ta mesure au mètre. Si tu n'en fais qu'un : le 4.
+- Encore fictif : la porte posée, le dossier.
+- Statut : à faire
+
+### v0.031.00 La porte posée, avant / après
+- Le client voit : sa porte alu (photo du magasin) posée dans la baie par ses 4 coins, à la bonne taille ; l'avant et l'après côte à côte, marqués « Photomontage du projet » ; la formalité probable (déclaration préalable, avis des Bâtiments de France, 2 mois) et la liste des pièces ; le viseur des photos de près et de loin, avec l'endroit de prise sur le plan ; la maison posée sur sa parcelle.
+- Fonctionnalités : F-96, F-106, F-93, F-95, F-103, F-110
+- Dépend de : v0.030.00
+- Protections : aucune IA ne retouche la photo ; jamais « conforme ».
+- Tests : 1. version v0.031.00 ; 2. pose la photo de ta porte du magasin sur ta façade : elle remplit la baie, la poignée à la bonne hauteur ; 3. « Quelle formalité ? » affiche « Déclaration préalable » et « Avis de l'architecte des Bâtiments de France » ; 4. prends la photo de loin : son point s'ajoute sur le plan de situation. Si tu n'en fais qu'un : le 2.
+- Encore fictif : l'export du dossier.
+- Statut : à faire
+
+### Versions suivantes (résumé)
+- v0.032.00 Le dossier de la porte : pièces DPC1 à DPC8 et DPC11 exportées une par fichier, à l'échelle, après la case « J'ai vérifié ce plan », sous Face ID ; « Les portes de la rue » (précédents, phrase de notice, planche). Essai : pente du toit sur un rampant.
+- v0.033.00 Mes lucarnes contrôlées : toit relevé (pente, fenêtres de toit depuis les combles), lucarnes dessinées aux cotes, règles du PLU saisies (« respecte la règle saisie », jamais « conforme »), vues sur le voisin ; pas encore d'export.
+- v0.034.00 à v0.037.00 : murs et ouvertures justes (épaisseur par mur, fenêtre en embrasure, cheminée, insert, radiateur, niche) ; étages empilés, plans cotés, « Près d'un seuil » et dossier des lucarnes ; maquette, niche à imprimer, scan sans surchauffe ; porche ou garage, puis maison neuve.
+
+### Questions renvoyées (chantier maison)
+- Article du PLU de Janzé pour les lucarnes (zone agricole probable, sens de « alignées ») : bloque l'export des lucarnes (v0.035), pas leur dessin (v0.033).
+- Cotes de la porte alu et de la baie actuelle (Saint-Pol-de-Léon) : avant la v0.031.
+- Les portes de la rue ont-elles été autorisées en mairie ? Avant la v0.032.
+- Laquelle des deux maisons est mitoyenne, et de quel côté ? Avant la v0.030.
+- Accès réseau à apicarto.ign.fr (recherche du secteur protégé) : à autoriser dans l'environnement cloud pour le tester hors iPhone ; sinon essai sur l'iPhone en v0.029.
+
+Document réalisé avec la méthode skill-projet-complet, © 2026 Rudolph Nativel.
