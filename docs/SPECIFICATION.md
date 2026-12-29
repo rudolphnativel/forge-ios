@@ -1,5 +1,5 @@
 # Spécification : Forge
-État : validée par le client le 27/12/2026 (il a demandé d'avancer sans l'attendre : journée type 1 à 8 acceptée telle quelle, questions ouvertes tranchées par les recommandations et notées en hypothèses)
+État : validée par le client le 27/12/2026 ; complément du 27/12 à 18 h 30 : création libre (F-55), demandée par le client (« tout est verrouillé ») (il a demandé d'avancer sans l'attendre : journée type 1 à 8 acceptée telle quelle, questions ouvertes tranchées par les recommandations et notées en hypothèses) ; complément du 28/12 (1 h 40) : création libre de bout en bout et app sans fonctions à moitié faites (F-56 à F-67, signature S6), tranché par les recommandations sur délégation du client (« valide toi-même »), à relire par lui ; complément du 29/12 : le scan fiable (F-68 à F-84, signature S7), après audit du scan, tranché par les recommandations sur délégation du client, à relire par lui ; 29/12 01 h 44 : le client a répondu aux trois questions du scan (copie régulière, pied à coulisse, essai sur trois objets)
 
 ## 1. Résumé
 Forge est une app iPhone (modèles avec LiDAR) qui fabrique des pièces à imprimer en 3D : bouchon d'un trou, cache arraché refait en miroir, copie d'un objet, pièce décrite en français, pièce ajoutée à un objet (bouchon de bouteille, pince, carénage).
@@ -13,6 +13,8 @@ Idées signature (validées par le client le 27/12) :
 - **S3** Ajouter quelque chose à un objet (F-13, F-14)
 - **S4** Carnet du véhicule (F-26)
 - **S5** Maison : relevé, plans, maquette (F-29 à F-32)
+- **S6** Je crée ce que je veux sur ma pièce : toucher l'endroit, le dire, seules les cotes qui touchent restent tenues (F-55, F-59, F-66) — ajoutée le 28/12 (hypothèse, à confirmer)
+- **S7** Le scan qui se voit et qui dit vrai : feu vert avant de tourner, filet vivant sur la pièce (F-70, F-71) — ajoutée le 29/12 (hypothèse, à confirmer)
 
 ## 2. Problème, objectifs et signes de réussite
 **Problème.** Une petite pièce manque ou casse (cache, bouchon, clip). Elle n'est plus vendue, ou il faut attendre. La dessiner demande de savoir faire de la 3D ; la scanner avec un téléphone donne une forme, pas une cote juste ; et l'on imprime trois heures pour une pièce qui ne rentre pas.
@@ -56,9 +58,11 @@ Idées signature (validées par le client le 27/12) :
 | Partie | Décrite ou exclue | Fonctionnalités |
 |---|---|---|
 | Découverte et premier usage | décrite | F-01, F-02, F-03 |
-| Cœur du service : scan | décrite ; réparation du scan = dépendance externe X-SCAN | F-04, F-05, F-06, F-07 |
+| Cœur du service : scan | décrite ; le scan fiable (F-68 à F-84) remplace la dépendance externe X-SCAN depuis le 29/12 | F-04, F-05, F-06, F-07, F-68 à F-84 |
 | Cœur du service : Combler, Réparer, Miroir, Copier, Créer | décrite | F-08, F-09, F-10, F-11, F-12 |
 | Cœur du service : Ajouter à un objet | décrite | F-13, F-14, F-15 |
+| Cœur du service : Création libre | décrite | F-55, F-56, F-57, F-58, F-59, F-60, F-61, F-62, F-63, F-64, F-65, F-66 |
+| Découverte : accueil simple, une seule porte Créer | décrite | F-67 |
 | Cœur du service : boucle « ça rentre ? » et impression | décrite | F-16 à F-25 |
 | Cœur du service : carnet du véhicule | décrite | F-26 |
 | Cœur du service : IA locale et IA en ligne | décrite | F-27, F-28 |
@@ -274,6 +278,130 @@ Variantes : pince de paquet de chips avec la seule largeur du paquet ; carénage
 - Dépend de : F-27, F-25, F-28
 - Priorité : indispensable
 - Origine : demandé par le client (« avec un compte pro, il génère une pièce » : pièce libre en Pro) ; détails : hypothèse
+
+### F-55 Création libre : partir d'un scan ou de rien, dire ce qu'on veut
+- État : à ajouter (demande du client le 27/12 : « tout est verrouillé, je veux créer ce que j'ai envie »).
+- Besoin : fabriquer n'importe quelle pièce, pas seulement une famille prévue : partir d'une pièce scannée (ou d'un projet, d'un fichier 3D, d'un contour relevé) ou de rien, dire ce qu'on veut (« un bouchon avec un pas de vis au milieu ») et la retravailler autant de fois qu'on veut.
+- Comportement : la pièce est un assemblage de formes aux cotes (cylindre, boîte, hexagone, cône, dôme, tige filetée, contour relevé), chacune placée, tournée ou couchée, avec des trous lisses ou taraudés, débouchants ou borgnes. On l'obtient en phrase (IA de l'iPhone, lecture par règles ou IA en ligne), puis on la modifie en phrase (« plus haut de 5 mm », « ajoute 4 trous de 4 mm ») ou à la main, forme par forme. La pièce de départ (scan, projet, fichier) est affichée avec ses dimensions et sert d'appui. Les modèles (bouchon de bouteille, pince…) ne sont plus que des points de départ modifiables.
+- Règles et cas limites : l'IA ne dessine pas : elle remplit la liste des formes et le moteur construit aux cotes. Un trou trop près d'un bord, une forme trop petite ou plus grande que 300 mm sont refusés avec la raison. Un trou ne perce que la forme où il est décrit.
+- Sécurité : règles de pièces interdites (F-49) appliquées à chaque phrase.
+- Critères d'acceptation : « bouchon de 30 mm avec un pas de vis M8 au milieu » donne un disque avec un trou taraudé M8 ; « plus haut de 5 mm » le rehausse sans repartir de zéro ; une pièce importée reste visible avec ses dimensions et les formes ajoutées s'y posent ; la pièce enregistrée se rouvre pour être retravaillée.
+- Dépend de : F-12, F-27, F-28, F-38
+- Priorité : indispensable
+- Origine : demandé par le client ; détails proposés
+
+### F-56 La pièce sort entière
+- État : à corriger (audit du 28/12 : le contrôle qualité retire tout morceau de moins de 2 % du plus gros ; les formes de Créer et les fixations de Copier ou Miroir, posées contre la pièce, peuvent disparaître du fichier).
+- Besoin : ce qu'on voit à l'écran est exactement ce qui part à l'imprimante.
+- Comportement : les formes ajoutées et les fixations sont soudées à la pièce avant le contrôle ; seuls les vrais débris du scan (miettes, table) sont retirés, et le contrôle dit combien.
+- Règles et cas limites : une forme volontairement séparée (pièce en plusieurs morceaux) n'est jamais retirée.
+- Critères d'acceptation : une pièce scannée avec un cylindre posé dessus s'exporte avec le cylindre ; l'aperçu du contrôle montre la même pièce que l'écran.
+- Dépend de : F-54, F-55
+- Priorité : indispensable
+- Origine : proposé par les IA (audit) ; corrige un défaut
+
+### F-57 Creuser une forme dans une autre
+- État : à ajouter.
+- Besoin : « creuse une poche de 20 mm », « évide l'intérieur, paroi de 2 mm », « fente de 3 × 15 ».
+- Comportement : chaque forme a un interrupteur « Ajouter / Creuser ». Les formes à ajouter fusionnent en une seule pièce, puis les formes à creuser et les trous la traversent entière, quelle que soit la forme où ils sont décrits.
+- Règles et cas limites : sur une pièce scannée, creuser ne marche que si le scan est fermé (Copier) ; sinon l'app le dit et propose d'exporter l'ajout seul. Une paroi restante de moins de 0,8 mm est signalée.
+- Critères d'acceptation : « boîte 40 × 40 × 20 évidée, paroi 2 mm » donne une boîte creuse ouverte en haut ; un trou décrit sur la plaque traverse aussi le cylindre posé dessus.
+- Dépend de : F-55, F-56
+- Priorité : indispensable
+- Origine : demandé par le client (« créer ce que j'ai envie »), détails proposés par les IA
+
+### F-58 Pas de vis extérieur et bouchon qui se visse
+- État : à ajouter (aujourd'hui seulement la tige filetée et le trou taraudé).
+- Besoin : bouchon qui se visse sur un goulot, embout fileté, couvercle à visser.
+- Comportement : un cylindre peut porter un filet extérieur ; un cylindre creusé, un filet intérieur. Les goulots standard (F-15) donnent le pas tout seul ; sinon pas ISO ou pas donné.
+- Règles et cas limites : pas de filet imprimé sous 6 mm de diamètre (trop fin) : l'app propose un trou pour vis ou un insert.
+- Critères d'acceptation : « bouchon pour bouteille d'eau » donne un bouchon creux avec filet intérieur du goulot standard ; « tige de 20 mm filetée sur 15 mm » montre le filet sur 15 mm.
+- Dépend de : F-57, F-15
+- Priorité : indispensable
+- Origine : demandé par le client (« un bouchon s'met vis au milieu »)
+
+### F-59 Toucher la pièce pour dire « ici »
+- État : à ajouter (aujourd'hui tout se pose sur le dessus, centré).
+- Besoin : poser l'ajout à l'endroit voulu de la pièce scannée.
+- Comportement : on touche la pièce : un point orange se colle à la surface, avec une loupe. L'ajout s'y pose, perpendiculaire à la surface. « Mets un crochet ici » utilise le point touché. Toucher un trou rond propose « Centrer sur ce trou ». Flèches de 1 mm et 0,1 mm pour ajuster.
+- Règles et cas limites : le point s'accroche aux bords et aux centres de trous proches ; un toucher sur le vide ne fait rien.
+- Critères d'acceptation : toucher le flanc d'une pièce puis écrire « un cylindre de 10 mm, 15 de long » le pose couché sur ce flanc ; toucher un trou puis « une vis M6 » la centre dedans.
+- Dépend de : F-55
+- Priorité : indispensable
+- Origine : proposé par les IA et gardé par délégation (S6)
+
+### F-60 Mesurer sur la pièce et remplacer par une vraie cote
+- État : à ajouter (une mesure en deux points existe ailleurs).
+- Besoin : connaître une cote du scan, et la corriger au pied à coulisse.
+- Comportement : dans Créer, toucher deux points donne la distance, toucher un trou son diamètre, avec la fiabilité (F-05). « Le dessus fait 32 mm » remplace la cote scannée (grise) par la cote mesurée (noire) et remet la pièce à l'échelle.
+- Critères d'acceptation : sur un scan, deux points touchés affichent une distance en mm ; une cote saisie remet la pièce à cette taille.
+- Dépend de : F-59, F-05
+- Priorité : utile
+- Origine : proposé par les IA ; détails : hypothèse
+
+### F-61 L'IA dit ce qu'elle a compris et demande au lieu de deviner
+- État : en partie (la fiche s'affiche pour les familles).
+- Besoin : faire confiance à l'IA et corriger vite.
+- Comportement : après chaque phrase, une ligne « J'ai compris : un disque de 30 mm, épais de 8, avec un trou taraudé M8 au milieu » et la pièce provisoire. S'il manque une cote importante, elle pose la question avec 3 choix (« M6 · M8 · M10 · Autre ») au lieu d'inventer. La recette se lit en phrases numérotées ; toucher une ligne la change ou la retire.
+- Règles et cas limites : une valeur choisie par défaut est écrite « (choisi par défaut) ».
+- Critères d'acceptation : « un bouchon avec un trou pour une vis » demande la taille de la vis ; la recette montre une ligne par forme.
+- Dépend de : F-55, F-27
+- Priorité : indispensable
+- Origine : demandé par le client (« assister à une IA pour créer ce qu'on a envie »), détails proposés
+
+### F-62 Modifier la pièce scannée elle-même
+- État : à ajouter.
+- Besoin : couper, percer, épaissir la pièce scannée, ou faire son négatif (support, calage, boîte sur mesure).
+- Comportement : « coupe à 15 mm du bas » (plan qu'on glisse au doigt), « perce ici en 6 », « épaissis de 1 mm », « fais-lui un logement dans un bloc, jeu 0,3 ».
+- Règles et cas limites : seulement sur une pièce fermée (scan de Copier, fichier 3D) ; un relevé de bord n'est pas une pièce fermée et l'app le dit. Essai de faisabilité sur de vrais scans avant de promettre.
+- Critères d'acceptation : un scan de Copier coupé à mi-hauteur s'exporte fermé ; le négatif d'une pièce donne un bloc avec un logement à sa forme.
+- Dépend de : F-57, F-11, F-59
+- Priorité : utile
+- Origine : demandé par le client (« scanner une pièce […] créer ce que j'ai envie ») ; détails proposés
+
+### F-63 Finitions : arrondir, graver, répéter, symétrie
+- État : à ajouter (4 trous en carré existe).
+- Comportement : « arrondis les arêtes de 2 mm » ; « écris EAU dessus » (relief ou gravure, 0,6 mm minimum) ; « 6 trous en cercle », « une rangée tous les 10 mm » pour toute forme ; « pareil de l'autre côté ».
+- Critères d'acceptation : une boîte arrondie de 2 mm n'a plus d'arête vive ; « 6 trous en cercle de 40 » en perce 6.
+- Dépend de : F-57
+- Priorité : utile
+- Origine : proposé par les IA ; gardé par délégation
+
+### F-64 Morceaux prêts : charnière, clip, logement d'écrou ou d'aimant
+- État : à ajouter.
+- Comportement : des formes composées avec leurs jeux (partie 7) : charnière, clip, encoche, ergot de centrage, logement d'écrou, logement d'aimant, nervure, passe-câble. On les ajoute en phrase (« un logement pour un aimant de 10 × 3 ») ou en touchant.
+- Critères d'acceptation : « logement d'écrou M5 » creuse un hexagone de 8,3 mm sur plats ; « aimant 10 × 3 » un trou de 10,2 × 3,2.
+- Dépend de : F-57, F-59
+- Priorité : utile
+- Origine : proposé par les IA ; gardé par délégation
+
+### F-65 Mes morceaux : garder et reprendre ce qui a marché
+- État : à ajouter (la recette se rouvre déjà).
+- Besoin : « reprendre ce qui est déjà fait » : réutiliser sa pièce ou un morceau prélevé sur un objet scanné.
+- Comportement : « Garder ce morceau » range une forme ou une pièce (avec son jeu qui a marché) ; « Mes morceaux » les propose comme départ ou comme ajout ; « Faire une variante » garde l'original.
+- Critères d'acceptation : un clip gardé se retrouve dans « Mes morceaux » et s'ajoute à une autre pièce.
+- Dépend de : F-55, F-38
+- Priorité : utile
+- Origine : demandé par le client (« reprendre déjà utilisées »), détails proposés
+
+### F-66 Seules les cotes qui touchent restent tenues
+- État : à ajouter.
+- Besoin : réponse à « tout est verrouillé » : tout est libre, sauf ce qui doit s'emboîter.
+- Comportement : les cotes qui touchent l'objet (diamètre du goulot, entraxe des trous, face collée au scan) sont marquées d'un cadenas et restent tenues quand on retouche le reste en phrase ; on peut ouvrir un cadenas. Les cotes venues du scan sont marquées « à vérifier ».
+- Critères d'acceptation : « plus large de 10 mm » sur un bouchon garde le diamètre intérieur du goulot.
+- Dépend de : F-55, F-59
+- Priorité : indispensable (S6)
+- Origine : proposé par les IA (inventeur) ; gardé par délégation
+
+### F-67 Un accueil simple, sans fonction à moitié faite
+- État : à corriger (audit du 28/12 : trop de portes, Réparer fait doublon avec Combler, Ajouter à un objet a des modèles figés, maison et décor inachevés à l'accueil).
+- Besoin : « plus fonctionnel, agréable, intuitif ».
+- Comportement : à l'accueil, une grande porte « Créer une pièce » (partir d'une pièce scannée, d'un trou à boucher, d'un objet à copier ou retourner, ou de rien) avec la barre « Dis ce que tu veux » ; « Mes projets » ; « Ça rentre ? » proposé après un export. Réparer devient la barre de phrase de Combler. Les modèles d'Ajouter à un objet deviennent des points de départ de Créer. Maison, figurine, poupée, décor passent dans « Plus », rien n'est supprimé. Enregistrement automatique ; un projet se rouvre dans son écran, se renomme et se supprime. Plus de lignes techniques ni de jargon à l'écran.
+- Règles et cas limites : une fonction n'est montrée à l'accueil que si elle marche de bout en bout sur l'iPhone.
+- Critères d'acceptation : l'accueil tient sans défiler sur un iPhone 15 Pro ; on va du scan à l'export d'une pièce créée sans revenir à l'accueil.
+- Dépend de : F-01, F-55
+- Priorité : indispensable
+- Origine : demandé par le client (« fonctionnel qu'à moitié, il manque un bout sur chaque item ») ; détails proposés par les IA (audit)
 
 ### Cœur du service : ajouter à un objet
 
@@ -769,6 +897,173 @@ Variantes : pince de paquet de chips avec la seule largeur du paquet ; carénage
 - Priorité : utile
 - Origine : hypothèse
 
+### Cœur du service : le scan fiable (complément du 29/12, remplace X-SCAN)
+
+Ce que le scan peut promettre, à écrire partout pareil : **une forme à 3 mm près environ, jamais une cote**. Les cotes d'emboîtement viennent d'une mesure (F-05, F-60). Un objet transparent, translucide, brillant ou noir ne se scanne pas tel quel : l'app le dit avant le tour et propose le talc ou le spray mat, une feuille dessous, ou les mesures à la main (F-06).
+État au 29/12 : le scan guidé d'Apple et un premier scan libre existent (v0.018 à v0.021 : conseils, tour par le dessus, fil de fer de la salle, dôme d'angles, repli sur le laser, table retirée, pièce ronde, note sur 100). Aucun n'a encore réussi sur l'iPhone du client.
+
+### F-68 « Garder cet essai » : un scan qu'on peut rejouer
+- État : à ajouter.
+- Besoin : chaque réglage du scan coûte aujourd'hui un week-end d'essai du client ; personne d'autre ne voit ce que l'iPhone a vu.
+- Comportement : un interrupteur « Garder cet essai » enregistre tout le tour (photos, profondeurs du laser, positions de l'iPhone, messages affichés) dans un seul fichier rangé dans Fichiers. Le client le dépose où il veut ; l'app n'envoie rien seule. Un essai guidé propose trois objets : une tasse mate, la pièce talquée, la pièce nue.
+- Règles et cas limites : avant l'enregistrement, l'app dit le poids (environ 300 Mo) et que le décor autour est visible ; option « Garder seulement la zone de la pièce ».
+- Sécurité : rien ne part de l'iPhone sans un geste du client ; fichier effaçable depuis les réglages.
+- Critères d'acceptation : après un tour, un fichier « Essai du … » apparaît dans Fichiers › Forge › Essais, avec son poids affiché.
+- Dépend de : F-80
+- Priorité : indispensable
+- Origine : proposé par les IA et gardé par le client (essai sur trois objets accepté le 29/12) ; détails : hypothèse
+
+### F-69 Désigner la pièce d'un toucher
+- État : en partie (un toucher pose un dôme, après un curseur de taille à deviner).
+- Besoin : dire à l'app quel objet scanner, sans rien régler.
+- Comportement : un toucher sur la pièce ; une boîte se pose autour d'elle et sur la table, sa taille s'affiche en mm ; deux poignées la corrigent. Tout ce qui est hors de la boîte est ignoré.
+- Règles et cas limites : si la table n'est pas trouvée (noire, brillante), l'app demande « Glisse une feuille de journal dessous » au lieu de continuer ; plusieurs objets : seul celui touché.
+- Critères d'acceptation : sur un bol de 9 cm posé sur une feuille, la boîte affiche entre 8 et 11 cm de large et son pied touche la feuille.
+- Dépend de : rien
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-70 Feu vert avant de tourner
+- État : à ajouter (l'alerte « objet sans motif » n'existe que dans le scan guidé, pendant le tour).
+- Besoin : savoir en trois secondes si la pièce se scannera, pas après dix minutes.
+- Comportement : après le toucher, l'app regarde la pièce trois secondes et répond « Je la vois bien », « Je la vois mal » ou « Je ne la vois pas », avec la cause en mots (elle laisse passer la lumière, elle est trop sombre, elle brille, le fond est trop sombre) et le remède (talc ou spray mat, feuille dessous, plus de lumière).
+- Règles et cas limites : jamais bloquant : « Continuer quand même » reste offert ; « Je ne la vois pas » propose aussi le plan de mesure (F-06). Les seuils se règlent sur des essais gardés (F-68).
+- Critères d'acceptation : le bol translucide nu sur un capot noir donne « Je la vois mal » ou « Je ne la vois pas » ; le même bol talqué sur un journal donne « Je la vois bien ».
+- Dépend de : F-69, F-68
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse (signature S7)
+
+### F-71 Le filet vivant sur la pièce
+- État : à refaire (le fil de fer actuel est celui de toute la salle, trop grossier pour un petit objet).
+- Besoin : « des points reliés les uns aux autres par une ligne, pour suivre en réel ».
+- Comportement : un filet fin se tisse sur la pièce seule, à mesure que le laser la voit : gris quand une zone est vue une fois, orange quand elle est bien vue. Les zones où le laser ne renvoie rien sont hachurées « je ne vois pas ici ». On reconnaît la pièce dans le filet.
+- Règles et cas limites : aucun trait hors de la boîte ; le filet montre une forme à 3 mm près, pas le détail d'un rebord fin.
+- Critères d'acceptation : en dix secondes autour d'une tasse mate, on reconnaît la tasse et son creux dans le filet ; la table n'a aucun trait.
+- Dépend de : F-69
+- Priorité : indispensable
+- Origine : demandé par le client (28/12), détails proposés (signature S7)
+
+### F-72 Tourner librement, avec des prises nettes
+- État : en partie (on tourne librement, mais les photos sont de qualité vidéo et les floues sont gardées).
+- Besoin : tourner dans tous les sens, vite, et que les photos servent vraiment.
+- Comportement : aucun sens imposé ; l'iPhone prend seul de vraies photos nettes à chaque nouvel angle. Messages courts, un à la fois : « Moins vite », « Recule un peu », « Plus de lumière ».
+- Règles et cas limites : une photo floue est écartée sans rien demander ; les réglages de l'image sont figés après le toucher ; l'image ne saccade pas pendant les prises.
+- Critères d'acceptation : un tour dans un sens puis dans l'autre, sans message d'erreur ; le compteur de photos n'augmente pas pendant un geste brusque.
+- Dépend de : F-69
+- Priorité : indispensable
+- Origine : demandé par le client (28/12), détails proposés
+
+### F-73 Ce qui manque, montré sur la pièce
+- État : à refaire (le pourcentage compte où est passé l'iPhone, pas ce qui a été vu).
+- Besoin : « à aucun moment il demande une photo de dessus, pour voir si c'est vide ou plein ».
+- Comportement : les zones non vues restent vides dans le filet et une flèche mène à la plus grande. Deux passages sont annoncés dès le début : « Passe au-dessus » et « Regarde dedans ». Une question d'un toucher : « Ta pièce est creuse · pleine · je ne sais pas ».
+- Règles et cas limites : la part vue se compte sur la surface de la pièce ; l'app rappelle de tenir l'iPhone à 30 cm au-dessus (plus près, le laser ne voit rien).
+- Critères d'acceptation : sans passage au-dessus, la part vue ne dépasse pas 70 % ; après le passage, le creux du bol apparaît dans le filet.
+- Dépend de : F-71
+- Priorité : indispensable
+- Origine : demandé par le client (28/12), détails proposés
+
+### F-74 Guidage à l'oreille et à la main
+- État : à ajouter.
+- Besoin : au-dessus de la pièce, on ne voit plus l'écran.
+- Comportement : un son monte tant que la zone vue est nouvelle, un double battement dit « assez ici », une vibration longue dit « la pièce est sortie du cadre ».
+- Règles et cas limites : chaque son est doublé d'une vibration (le bouton silencieux coupe les sons) ; réglable dans les réglages.
+- Critères d'acceptation : iPhone à plat au-dessus du bol, écran non regardé : la vibration d'« assez ici » arrive et le creux est dans le filet.
+- Dépend de : F-73
+- Priorité : utile
+- Origine : proposé par les IA ; hypothèse
+
+### F-75 Terminer sans tricher
+- État : à corriger (on peut terminer avec 20 photos d'un seul côté).
+- Comportement : « Terminer » s'allume quand le tour, le dessus et le dedans sont vus. Avant, « Terminer quand même » liste ce qui manque et ce que cela coûtera (« le creux sera bouché »).
+- Critères d'acceptation : après 20 photos d'un seul côté, toucher « Terminer » affiche la liste de ce qui manque.
+- Dépend de : F-73 (avant F-73 : d'après les angles vus)
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-76 Un recalcul à deux voies, qu'on peut relancer
+- État : en partie (recalcul par photos ; repli sur le maillage grossier de la salle).
+- Besoin : « les photos et le scan, le tout recalculé » ; ne jamais finir sur un bloc sans le savoir.
+- Comportement : à la fin, deux calculs sur l'iPhone : la pièce tirée des photos et la pièce tirée du laser. L'app les compare et garde la meilleure, en le disant (« d'après les photos » ou « d'après le laser, forme seulement »). Barre, étape en mots, « Annuler ». En cas d'échec : la cause et trois boutons, Relancer · Compléter · Plan de mesure.
+- Règles et cas limites : les prises sont gardées jusqu'à la note validée ; « Relancer » ne refait pas le tour ; pour un objet sans motif, l'app propose le scan guidé, qui se recalcule mieux dans ce cas ; l'app doit rester ouverte pendant le calcul et le dit.
+- Critères d'acceptation : un recalcul raté affiche les trois boutons ; « Relancer » repart sans rouvrir la caméra.
+- Dépend de : F-72, F-71, F-80
+- Priorité : indispensable
+- Origine : demandé par le client (28/12), détails proposés
+
+### F-77 Contrôle et note du scan
+- État : en partie (note sur 100 d'après les angles vus).
+- Comportement : la pièce s'affiche debout, posée sur son fond, à côté d'une photo. Une note en mots (Raté · Moyen · Bon) et sur 100, l'étiquette de F-05, les zones faibles en couleur sur la pièce. Alerte « Le creux est bouché » si la pièce dite creuse sort pleine. Sur une pièce symétrique ou ronde, l'app compare ses deux moitiés et annonce « précision : au moins 1,8 mm ».
+- Règles et cas limites : une pièce notée « Raté » n'ouvre pas l'atelier sans confirmation et propose F-06.
+- Critères d'acceptation : le bloc plein du 28/12 sortirait « Raté : le creux est bouché » ; un bol réussi affiche une précision en mm.
+- Dépend de : F-76, F-73
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-78 Compléter un scan, et retourner la pièce
+- État : à ajouter (le retournement n'existe que dans le scan guidé).
+- Comportement : depuis la note, « Compléter » rouvre la caméra, le filet retrouvé, une flèche vers la zone faible. « Retourne-la, puis touche-la » ajoute un tour pour le dessous.
+- Règles et cas limites : si l'app ne retrouve pas la pièce (déplacée, toute ronde), elle le dit, garde le premier tour et marque le fond « non vu ». À promettre seulement après un essai réussi sur l'iPhone.
+- Critères d'acceptation : après « Compléter », la note monte sans refaire le tour ; après un retournement, le dessous apparaît dans le filet.
+- Dépend de : F-76, F-77
+- Priorité : utile
+- Origine : proposé par les IA ; hypothèse
+
+### F-79 Pannes et interruptions : rien n'est perdu
+- État : à ajouter pour le scan libre.
+- Comportement : repère perdu → pause et « Reviens sur la partie orange » ; appel, verrouillage, autre app → le scan devient un brouillon, « Reprendre » ou « Ajouter un tour » au retour ; iPhone chaud ou batterie faible → pause annoncée.
+- Règles et cas limites : l'app ne promet pas que le calcul continue quand elle est fermée ; elle promet qu'on ne refait pas le tour.
+- Critères d'acceptation : après un appel pendant le tour, le brouillon est là avec son compteur de photos ; après un appel pendant le calcul, « Relancer » marche.
+- Dépend de : F-80
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-80 Rangement et vie privée des prises
+- État : à ajouter (chaque scan laisse 100 à 300 Mo, jamais effacés).
+- Comportement : chaque scan est un brouillon nommé, avec vignette, note et date. Les prises sont effacées quand la pièce est validée, après avoir proposé « Garder cet essai ». Réglages : place occupée, « Tout nettoyer ».
+- Règles et cas limites : brouillons inachevés effacés après 7 jours, avec préavis ; pas de scan sous 1 Go libre, dit avant ; les prises ne vont pas dans la sauvegarde de l'iPhone et ne portent aucune position.
+- Sécurité : les photos montrent le décor autour de la pièce ; elles restent sur l'iPhone.
+- Critères d'acceptation : après un scan validé, la place occupée affichée dans les réglages baisse.
+- Dépend de : rien
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-81 Le bord du trou proposé
+- État : à ajouter (aujourd'hui on touche le bord point par point).
+- Besoin : relever un trou ou un emplacement vide sans le dessiner au doigt.
+- Comportement : on vise le trou ; un contour est proposé avec sa forme devinée (rond, oblong, rectangle arrondi). On tire ses points, qui s'aimantent sur l'arête, avec une loupe sous le doigt. Le toucher point par point reste possible.
+- Règles et cas limites : toujours « Forme seulement » tant qu'une cote n'est pas mesurée (F-05) ; la ligne d'état technique quitte l'écran.
+- Critères d'acceptation : un trou rond de 30 mm dans une plaque claire est proposé sans aucun toucher sur le bord.
+- Dépend de : F-70, F-05, F-08
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
+### F-82 La forme régulière devinée, et la zone qui touche
+- État : en partie (« Pièce ronde » après le scan, v0.021).
+- Comportement : pendant le tour, l'app propose « On dirait un bol rond » et pose la forme régulière sur la pièce ; seules les zones où le réel s'en écarte se colorent (« ici, ce n'est pas rond : le bec »). À la fin, une pièce ronde sort d'office en copie régulière refaite aux cotes (choix du client, 29/12) ; ses défauts réels sont effacés et l'app le dit. On peut toucher la zone qui doit s'emboîter : les demandes de mesure et l'étiquette de F-05 portent sur elle.
+- Règles et cas limites : l'épaisseur de paroi est toujours demandée au client ; la zone qui touche ne passe à « Bon pour emboîter » qu'avec une cote mesurée.
+- Critères d'acceptation : le bol sort rond, creux, à l'épaisseur tapée, le bec signalé comme écart.
+- Dépend de : F-77, F-60
+- Priorité : utile
+- Origine : proposé par les IA et gardé par le client (copie régulière choisie le 29/12) ; détails : hypothèse
+
+### F-83 L'attente qui travaille
+- État : à ajouter.
+- Comportement : pendant les minutes de calcul, l'app pose ses questions : « Qu'est-ce qui doit s'emboîter ? », « Quelle épaisseur de paroi ? », « C'est pour où ? ». La pièce arrive avec sa fiche déjà remplie.
+- Critères d'acceptation : pendant le calcul, une question s'affiche ; sa réponse se retrouve dans l'atelier.
+- Dépend de : F-76
+- Priorité : utile
+- Origine : proposé par les IA ; hypothèse
+
+### F-84 Un seul scan pour tous les modes
+- État : à ajouter (Copier et Miroir ont deux écrans de scan ; le relevé de bord a un autre repère).
+- Comportement : Copier, Miroir et le scan d'une pièce de départ ouvrent le même écran ; « Scan guidé » reste offert pour les objets sans motif et les personnes. La pièce scannée et l'emplacement relevé partagent le même repère : le côté intact se cale sur l'emplacement sans réglage.
+- Règles et cas limites : le scan guidé n'est retiré d'aucun mode tant que le scan libre n'a pas fait mieux sur les mêmes objets, essais gardés à l'appui.
+- Critères d'acceptation : depuis Copier puis depuis Miroir, le même écran de scan s'ouvre.
+- Dépend de : F-69 à F-77, F-81
+- Priorité : indispensable
+- Origine : proposé par les IA ; hypothèse
+
 ## 7. Règles métier et données
 
 **Principe de fabrication.** L'IA (locale ou DeepSeek) ne dessine jamais une pièce qui doit s'emboîter : elle remplit une fiche, le moteur construit aux cotes. Garde-fous du moteur quelle que soit l'IA : paroi d'au moins 1,2 mm, jeu entre −0,05 et 0,6 mm, pas de filet imprimé sous 6 mm, pièces de sécurité refusées. Toute valeur corrigée est annoncée.
@@ -845,6 +1140,8 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 - **App Store** : message caméra qui cite tous les usages ; fiche « données collectées » exacte ; accord explicite avant envoi à une IA tierce ; adresse et téléphone professionnels affichés pour un vendeur en Europe.
 
 ## 9. Contraintes données par le client
+- Appareils (client, 27/12) : Forge est destinée aux iPhone Pro à partir du 15 (LiDAR, A17 Pro ou plus récent). Sur un autre iPhone, l'app prévient une fois au lancement ; la fiche App Store le dira.
+- Console (client, 27/12) : double authentification, Face ID, mot de passe provisoire envoyé par e-mail avec un lien d'activation.
 - iPhone seulement (modèles avec LiDAR), iOS 26 minimum, en français, tutoiement, mode clair, accent orange atelier.
 - L'IA remplit une fiche ; le moteur construit aux cotes ; pas de forme inventée pour une pièce qui s'emboîte.
 - IA locale d'abord, y compris pour les images ; DeepSeek V4, service officiel en Chine, en renfort, avec tout type de données (les scans et plans partent en images et cotes, faute de lecture des fichiers 3D).
@@ -936,9 +1233,39 @@ Matière : PETG +0,05 à 0,1 mm de plus qu'en PLA ; souple (TPU) presque sans je
 | F-51 | Service en ligne de Forge | indispensable | — | non |
 | F-52 | Imaginer une maison neuve | indispensable | F-31, F-27, F-28, F-53 | non |
 | F-53 | Le terrain : cadastre et règlement de la commune | indispensable | — | non |
-| X-SCAN | Réparation du scan (autre chantier, dépendance externe) | indispensable | — | non |
+| F-55 | Création libre : partir d'un scan ou de rien | indispensable | F-12, F-27, F-28, F-38 | oui (S6) |
+| F-56 | La pièce sort entière | indispensable | F-54, F-55 | non |
+| F-57 | Creuser une forme dans une autre | indispensable | F-55, F-56 | non |
+| F-58 | Pas de vis extérieur et bouchon qui se visse | indispensable | F-57, F-15 | non |
+| F-59 | Toucher la pièce pour dire « ici » | indispensable | F-55 | oui (S6) |
+| F-60 | Mesurer sur la pièce, vraie cote | utile | F-59, F-05 | non |
+| F-61 | L'IA dit ce qu'elle a compris, demande | indispensable | F-55, F-27 | non |
+| F-62 | Modifier la pièce scannée elle-même | utile | F-57, F-11, F-59 | non |
+| F-63 | Finitions : arrondir, graver, répéter | utile | F-57 | non |
+| F-64 | Morceaux prêts : charnière, clip, logements | utile | F-57, F-59 | non |
+| F-65 | Mes morceaux | utile | F-55, F-38 | non |
+| F-66 | Seules les cotes qui touchent restent tenues | indispensable | F-55, F-59 | oui (S6) |
+| F-67 | Accueil simple, une seule porte Créer | indispensable | F-01, F-55 | non |
+| F-68 | « Garder cet essai » : un scan rejouable | indispensable | F-80 | non |
+| F-69 | Désigner la pièce d'un toucher | indispensable | — | non |
+| F-70 | Feu vert avant de tourner | indispensable | F-69, F-68 | oui (S7) |
+| F-71 | Le filet vivant sur la pièce | indispensable | F-69 | oui (S7) |
+| F-72 | Tourner librement, prises nettes | indispensable | F-69 | non |
+| F-73 | Ce qui manque, montré sur la pièce | indispensable | F-71 | non |
+| F-74 | Guidage à l'oreille et à la main | utile | F-73 | non |
+| F-75 | Terminer sans tricher | indispensable | F-73 | non |
+| F-76 | Recalcul à deux voies, relançable | indispensable | F-72, F-71, F-80 | non |
+| F-77 | Contrôle et note du scan | indispensable | F-76, F-73 | non |
+| F-78 | Compléter un scan, retourner la pièce | utile | F-76, F-77 | non |
+| F-79 | Pannes et interruptions : rien n'est perdu | indispensable | F-80 | non |
+| F-80 | Rangement et vie privée des prises | indispensable | — | non |
+| F-81 | Le bord du trou proposé | indispensable | F-70, F-05, F-08 | non |
+| F-82 | Forme régulière devinée, zone qui touche | utile | F-77, F-60 | non |
+| F-83 | L'attente qui travaille | utile | F-76 | non |
+| F-84 | Un seul scan pour tous les modes | indispensable | F-69 à F-77, F-81 | non |
+| X-SCAN | Réparation du scan : remplacée le 29/12 par F-68 à F-84 | indispensable | F-84 | non |
 
-X-SCAN n'est pas construit ici. Critère pour le tenir pour livré : sur l'iPhone du client, 5 relevés de bord sur 5 donnent un contour, et 3 scans complets sur 3 donnent une forme à l'échelle.
+Depuis le 29/12, X-SCAN est construit par F-68 à F-84. Critère pour le tenir pour livré : sur l'iPhone du client, 5 relevés de bord sur 5 donnent un contour, et 3 scans complets sur 3 donnent une forme à l'échelle.
 
 ## 12. Évolutions possibles
 **Mises de côté**
@@ -946,6 +1273,7 @@ X-SCAN n'est pas construit ici. Critère pour le tenir pour livré : sur l'iPhon
 - Bâtiment réservé au client seul : non retenu (le client l'a mis dans Pro).
 
 **Jamais montrées au client**
+- 28/12 (cycle 2) : le brouillon en carton ou en pâte scanné que l'IA traduit en formes ; montrer l'endroit du doigt sur la vraie pièce devant l'iPhone ; la recette transposable (« refais pareil sur celui-là ») ; la pièce cassée qui dit où renforcer ; l'inventaire du tiroir (aimants, roulements, écrous) autour duquel on crée ; partager une recette ; couper une pièce trop grande en morceaux avec ergots (gardé dans la règle de F-16) ; plusieurs pièces dans un projet, montées et éclatées.
 - Achat à l'unité (4,99 € la pièce, 12,99 € les 3), recharge de 100 demandes d'IA à 1,99 €, offre de fondateur (39,99 € l'an pour les 100 premiers), Atelier à l'année.
 - Mètre ruban ou laser lu par la caméra ; ombre de l'extension sur le voisin, en vue caméra.
 - Demandes d'IA offertes contre la photo d'une pièce posée.
@@ -957,6 +1285,7 @@ X-SCAN n'est pas construit ici. Critère pour le tenir pour livré : sur l'iPhon
 - Envoi direct à l'imprimante.
 - Découpe automatique d'une pièce ou d'une maquette trop grande en morceaux à tenons, en fiche à part (aujourd'hui une règle dans F-16 et F-32).
 - Personnages : animations course, saut, attaque ; passage vers les squelettes standard des moteurs de jeu ; textures au lieu des couleurs ; pinceau pour repeindre une zone.
+- 29/12 (cycle 3, scan) : le coin palpeur (toucher la pièce avec le coin de l'iPhone pour prendre une cote, même sur du translucide ; à essayer sur une règle avant de promettre, plusieurs mm d'erreur attendus) ; la place vide d'abord (montrer la feuille sans la pièce, puis ce qui change dessine le contour extérieur ; ne donne pas le creux) ; le scan sur ordonnance (seules les vues utiles selon la forme annoncée) ; l'image fantôme pour se recaler après un repère perdu ; l'objet d'essai noté (un objet mat de taille connue, pas une canette, trop brillante) ; l'essayage grandeur nature (l'aperçu existe déjà, à présenter comme un aperçu, jamais comme une cote) ; boutons de volume pour scanner avec des gants.
 
 ## 13. Hypothèses et questions ouvertes
 **Hypothèses importantes (20)**
@@ -989,9 +1318,32 @@ X-SCAN n'est pas construit ici. Critère pour le tenir pour livré : sur l'iPhon
 5. Le compte avec e-mail validé est-il obligatoire pour tous, ou seulement pour l'IA en ligne et l'abonnement ?
 6. Le nom du sous-domaine du service en ligne te convient-il ?
 
+Tranchées le 28/12 par les recommandations (délégation du client), à confirmer :
+7. Creuser et fusionner : moteur fait maison, sans dépendance nouvelle (règle du projet) ; sur une pièce scannée, seulement si elle est fermée.
+8. « Bouchon avec une vis au milieu » : les deux sens sont couverts (trou taraudé au milieu, F-55 ; bouchon qui se visse sur un goulot, F-58).
+9. Accueil : une porte « Créer une pièce » ; maison, figurine, poupée et décor dans « Plus », rien supprimé (F-67).
+10. Aucune photo ni scan n'est envoyé à l'IA en ligne par défaut : seulement la recette en texte, sauf accord donné pour cette demande.
+11. Pour dire « où » : toucher l'écran d'abord (F-59) ; montrer du doigt la vraie pièce et le brouillon en carton restent des évolutions, après essai.
+
+Tranchées le 29/12 par les recommandations (délégation du client), à confirmer :
+12. Le scan promet une forme à 3 mm près environ, jamais une cote ; les cotes d'emboîtement viennent d'une mesure.
+13. Tout le calcul du scan reste sur l'iPhone. Conséquence vérifiée dans la documentation d'Apple : le recalcul par photos n'a qu'un niveau de finesse sur iPhone (moins de 50 000 triangles) ; un rendu plus fin demanderait un Mac.
+14. Le scan guidé d'Apple reste offert à côté du scan libre tant que celui-ci n'a pas fait mieux sur les mêmes objets (il se recalcule mieux pour un objet sans motif).
+15. Une pièce difficile (translucide, noire, brillante) : l'app demande de la préparer (talc ou spray mat, feuille dessous) et laisse toujours passer aux mesures à la main.
+16. Brouillons de scan effacés après 7 jours ; pas de scan sous 1 Go libre ; prises effacées à la validation de la pièce.
+17. « Garder cet essai » : le client dépose lui-même le fichier dans le dossier de son Mac relié au projet ; rien ne part seul.
+18. Compléter un scan et retourner la pièce (F-78) : utiles, promis seulement après un essai réussi sur l'iPhone.
+
+Questions ouvertes du 29/12 :
+7. Pièce ronde : répondu le 29/12, « Copie régulière aux cotes » (pas la forme exacte scannée).
+8. Outil de mesure : répondu le 29/12, le client a un pied à coulisse ; les demandes de cote de l'app parlent de pied à coulisse.
+9. Essai gardé sur trois objets (tasse mate, bol talqué, bol nu) avec la v0.022.00 : répondu le 29/12, oui.
+
 ## 14. Consignes pour skill-plan-dev
+- 29/12, scan : livrer d'abord ce qui est sûr sans iPhone et ce qui permet de rejouer un essai (F-68, F-80, F-79, F-75, F-69), puis le filet vivant (F-71, F-73, F-70), puis les prises nettes et le recalcul à deux voies (F-72, F-76, F-77). Aucun seuil du scan ne se règle sans essai gardé. Ne jamais écrire qu'une cote vient du scan. Détail technique : echanges/cycle3-audit-scan.md et echanges/cycle3-tour1-contradicteur.md.
+- 28/12 : livrer d'abord F-56 (la pièce sort entière), puis F-57/F-58/F-61, puis l'accueil simple F-67. Règle : une fonction n'apparaît à l'accueil que si elle marche de bout en bout sur l'iPhone. F-62 seulement après un essai sur de vrais scans.
 - **Premier chantier choisi par le client : que la pièce rentre.** Commencer par F-38, F-25, F-16, F-17, puis l'essai de faisabilité de F-18, avec F-05 et F-06 qui ne dépendent que de Combler (F-08), pas du scan en panne.
-- **Réparation du scan** (Combler, Réparer, Miroir, Copier) : dépendance externe X-SCAN, menée dans un autre chantier, sans date. Ne pas la recoder. Critère pour la tenir pour livrée : sur l'iPhone du client, 5 relevés de bord sur 5 donnent un contour et 3 scans complets sur 3 donnent une forme à l'échelle. F-04 est le contrôle de fin du parcours, pas un préalable.
+- **Réparation du scan** (Combler, Réparer, Miroir, Copier) : depuis le 29/12, décrite par F-68 à F-84 et planifiée à partir de la v0.022.00. Critère pour la tenir pour livrée : sur l'iPhone du client, 5 relevés de bord sur 5 donnent un contour et 3 scans complets sur 3 donnent une forme à l'échelle. F-04 est le contrôle de fin du parcours, pas un préalable.
 - **Idées signature à ne pas perdre** : S1 « ça rentre ? » et feutre ; S2 scan honnête et plan de mesure ; S3 Ajouter à un objet ; S4 carnet du véhicule ; S5 maison : relevé, plans, maquette.
 - **Règles critiques** : l'IA remplit une fiche, le moteur construit ; garde-fous et corrections chiffrées de la partie 7 ; cotes grises et noires ; une version ne remplace jamais la précédente ; corriger n'est jamais payant ; IA locale d'abord, DeepSeek seulement avec accord ; clé DeepSeek jamais dans l'app ; blocage à 150 m² ; case « J'ai vérifié ce plan » ; vocabulaire pièce, objet, salle, niveau, bâtiment, documents du dossier.
 - **Dépendances partielles** : la dépendance à F-28 de F-09, F-12, F-13, F-33 et F-52 ne vaut que pour le bouton « Demander à l'IA en ligne » ; celle de F-15, F-31 et F-34 à F-47 ne vaut que pour la mise à jour à distance (les listes sont d'abord livrées avec l'app) ; F-13 n'a besoin de F-11 que pour le scan d'objet (la pince s'en passe) ; F-26 n'a besoin de F-42 que pour les carnets par client.
