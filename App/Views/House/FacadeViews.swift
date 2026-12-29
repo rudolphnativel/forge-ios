@@ -231,6 +231,15 @@ struct FacadeEditorView: View {
             }
         }
         measures(facade)
+        if facade.size != nil {
+            NavigationLink {
+                DoorReplacementView(building: $building, facadeID: facade.id, houseID: houseID, onChange: onChange)
+            } label: {
+                Label("Changer la porte : poser la photo du magasin", systemImage: "door.left.hand.open")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+        }
     }
 
     @ViewBuilder private func measures(_ f: Facade) -> some View {

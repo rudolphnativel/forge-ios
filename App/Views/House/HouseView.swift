@@ -93,6 +93,13 @@ struct HouseView: View {
                 Text("Relève toutes les salles du niveau d'une traite : passe de l'une à l'autre par les portes, chacune reste à sa place. Touche une salle pour voir ses murs, la relever à nouveau ou la supprimer.")
             }
             FacadeSection(building: $building, houseID: houseID, onChange: save)
+            Section {
+                NavigationLink { WorkAdviceView(building: $building) } label: {
+                    Label("Quelle formalité pour mon projet ?", systemImage: "doc.questionmark")
+                }
+            } header: {
+                Text("Mon projet")
+            }
             ImagineSection(building: $building, onChange: save)
             TerrainSection(building: $building, onChange: save)
             if !building.rooms.isEmpty {

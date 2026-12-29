@@ -76,6 +76,8 @@ public struct Facade: Codable, Sendable, Equatable, Identifiable {
     public var doorWidth: Double?
     public var doorHeight: Double?
     public var marks: [FacadeMark]
+    /// Porte ou fenêtre achetée, posée dans la baie de référence (F-103).
+    public var replacement: OpeningReplacement?
 
     public init(id: UUID = UUID(), name: String = "Façade sur rue", photo: String, photoSize: Vec2, corners: [Vec2]? = nil) {
         self.id = id; self.name = name; self.photo = photo; self.photoSize = photoSize

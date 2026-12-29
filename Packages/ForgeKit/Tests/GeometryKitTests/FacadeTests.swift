@@ -80,3 +80,42 @@ struct RescanAlignTests {
         }
     }
 }
+
+@Suite("Formalité par projet (F-106) et porte posée (F-103)")
+struct WorkPermitTests {
+    @Test func streetDoorNeedsDeclaration() {
+        let a = PermitRules.advice(for: WorkQuestions(kind: .doorOrWindow, visibleFromStreet: true, protectedSector: false))
+        #expect(a.kind == .declaration && a.documents == ["DPC1", "DPC4", "DPC5", "DPC6", "DPC7", "DPC8"] && a.form == "cerfa 16702*03")
+        #expect(!a.needsArchitectOfFrance)
+    }
+
+    @Test func protectedDoorAddsNoticeAndTwoMonths() {
+        let a = PermitRules.advice(for: WorkQuestions(kind: .doorOrWindow, protectedSector: true))
+        #expect(a.documents.contains("DPC11") && a.needsArchitectOfFrance && a.delay?.hasPrefix("2 mois") == true)
+    }
+
+    @Test func identicalDoorNeedsNothing() {
+        let a = PermitRules.advice(for: WorkQuestions(kind: .doorOrWindow, identical: true, protectedSector: false))
+        #expect(a.kind == .none && a.documents.isEmpty && a.source.contains("F31473"))
+    }
+
+    @Test func dormersAddSitePlan() {
+        let a = PermitRules.advice(for: WorkQuestions(kind: .roof, protectedSector: true))
+        #expect(a.documents.contains("DPC2") && a.kind == .declaration)
+    }
+
+    @Test func doorFitWarning() {
+        var r = OpeningReplacement(productPhoto: "p.jpg", productPhotoSize: Vec2(800, 1200))
+        r.width = 900; r.height = 2150
+        #expect(r.fitWarning(bayWidth: 850, bayHeight: 2050) == "Ta porte fait 90 × 215, la baie 85 × 205 : vérifie avec le magasin avant de déposer.")
+        #expect(r.fitWarning(bayWidth: 890, bayHeight: 2140) == nil)
+        #expect(!r.isIdentical)
+    }
+
+    @Test func bayCornersFollowPhoto() throws {
+        var f = Facade(photo: "f.jpg", photoSize: Vec2(1000, 800), corners: [Vec2(100, 100), Vec2(900, 100), Vec2(900, 700), Vec2(100, 700)])
+        f.reference = FacadeMark(kind: .door, a: Vec2(0.5, 0.5), b: Vec2(0.75, 1))
+        let c = try #require(f.bayCornersOnPhoto)
+        #expect(abs(c[0].x - 500) < 1e-6 && abs(c[0].y - 400) < 1e-6 && abs(c[2].x - 700) < 1e-6 && abs(c[2].y - 700) < 1e-6)
+    }
+}
