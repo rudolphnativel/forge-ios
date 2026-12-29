@@ -161,7 +161,7 @@ Faits vérifiés le 29/12 dans la documentation et le forum d'Apple (à relire a
 - Statut : à faire
 
 Versions suivantes du chantier scan (résumé) :
-- **v0.025.00 La forme devinée** (F-82, F-83, F-74) : « On dirait un bol rond », la forme régulière posée sur la pièce pendant le tour et seuls les écarts colorés ; la zone qui touche ; les questions posées pendant le calcul ; sons et vibrations quand l'écran n'est pas visible. S'appuie sur `RoundPart` (v0.021.00).
+- **v0.025.00 La forme devinée** (F-82, F-83, F-74) : « On dirait un bol rond », la forme régulière posée sur la pièce pendant le tour et seuls les écarts colorés ; une pièce ronde sort d'office en copie régulière aux cotes (choix du client) ; la zone qui touche ; les questions posées pendant le calcul ; sons et vibrations quand l'écran n'est pas visible. S'appuie sur `RoundPart` (v0.021.00).
 - **v0.026.00 Le bord du trou et un seul scan** (F-81, F-84) : contour du trou proposé et aimanté pour Combler et l'emplacement vide du Miroir, ligne technique retirée, même repère pour la pièce scannée et l'emplacement, même écran de scan depuis Copier, Miroir et Créer ; le scan guidé reste offert.
 - **v0.027.00 Compléter et retourner** (F-78) : après un essai réussi sur l'iPhone seulement ; réglage de tous les seuils sur les essais gardés ; calcul accéléré si le filet saccade.
 - **v0.028.00 Contrôle de fin du scan** (F-04) : 5 relevés de bord sur 5 donnent un contour, 3 scans complets sur 3 donnent une forme à l'échelle, sur l'iPhone du client ; rappel de tous les tests de scan passés.
@@ -259,7 +259,7 @@ Si tu n'en fais qu'un : le 2.
 - Nom du sous-domaine : à confirmer avant v0.006.00.
 - 27/12 soir : le client trouve la création « verrouillée » (familles fixes). Ajout de F-55 (création libre), placée en v0.011.00 avant la v1.0.
 - 28/12 : complément (brainstorming cycle 2 + audit de l'app) : F-56 à F-67 placées de v0.012.00 à v0.016.00 ; ancien dernier jalon v0.010.00 complété par v0.017.00. Questions tranchées par les recommandations (spécification, partie 13, points 7 à 11), à confirmer par le client.
-- 29/12 : audit du scan et complément de spécification (cycle 3) : F-68 à F-84, signature S7, versions v0.022.00 à v0.028.00. Questions au client, sans bloquer : pièce ronde « bien régulière » ou « telle que scannée » ; pied à coulisse ou règle sous la main ; essai gardé sur trois objets déposé dans Documents sur son Mac.
+- 29/12 : audit du scan et complément de spécification (cycle 3) : F-68 à F-84, signature S7, versions v0.022.00 à v0.028.00. Réponses du client le 29/12 à 01 h 44 : pièce ronde = copie régulière aux cotes ; il a un pied à coulisse ; il fera l'essai gardé sur trois objets (tasse mate, bol talqué, bol nu) avec la v0.022.00 et le déposera dans Documents sur son Mac.
 - 29/12 : le recalcul par photos n'a qu'un niveau de finesse sur iPhone. Si le client veut un rendu plus fin, il faudrait calculer sur son Mac : idée à lui présenter après la v0.024.00, pas avant.
 
 ## 7. Plus tard

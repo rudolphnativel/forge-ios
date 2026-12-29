@@ -1,5 +1,5 @@
 # Spécification : Forge
-État : validée par le client le 27/12/2026 ; complément du 27/12 à 18 h 30 : création libre (F-55), demandée par le client (« tout est verrouillé ») (il a demandé d'avancer sans l'attendre : journée type 1 à 8 acceptée telle quelle, questions ouvertes tranchées par les recommandations et notées en hypothèses) ; complément du 28/12 (1 h 40) : création libre de bout en bout et app sans fonctions à moitié faites (F-56 à F-67, signature S6), tranché par les recommandations sur délégation du client (« valide toi-même »), à relire par lui ; complément du 29/12 : le scan fiable (F-68 à F-84, signature S7), après audit du scan, tranché par les recommandations sur délégation du client, à relire par lui
+État : validée par le client le 27/12/2026 ; complément du 27/12 à 18 h 30 : création libre (F-55), demandée par le client (« tout est verrouillé ») (il a demandé d'avancer sans l'attendre : journée type 1 à 8 acceptée telle quelle, questions ouvertes tranchées par les recommandations et notées en hypothèses) ; complément du 28/12 (1 h 40) : création libre de bout en bout et app sans fonctions à moitié faites (F-56 à F-67, signature S6), tranché par les recommandations sur délégation du client (« valide toi-même »), à relire par lui ; complément du 29/12 : le scan fiable (F-68 à F-84, signature S7), après audit du scan, tranché par les recommandations sur délégation du client, à relire par lui ; 29/12 01 h 44 : le client a répondu aux trois questions du scan (copie régulière, pied à coulisse, essai sur trois objets)
 
 ## 1. Résumé
 Forge est une app iPhone (modèles avec LiDAR) qui fabrique des pièces à imprimer en 3D : bouchon d'un trou, cache arraché refait en miroir, copie d'un objet, pièce décrite en français, pièce ajoutée à un objet (bouchon de bouteille, pince, carénage).
@@ -911,7 +911,7 @@ Ce que le scan peut promettre, à écrire partout pareil : **une forme à 3 mm p
 - Critères d'acceptation : après un tour, un fichier « Essai du … » apparaît dans Fichiers › Forge › Essais, avec son poids affiché.
 - Dépend de : F-80
 - Priorité : indispensable
-- Origine : proposé par les IA ; hypothèse
+- Origine : proposé par les IA et gardé par le client (essai sur trois objets accepté le 29/12) ; détails : hypothèse
 
 ### F-69 Désigner la pièce d'un toucher
 - État : en partie (un toucher pose un dôme, après un curseur de taille à deviner).
@@ -1040,12 +1040,12 @@ Ce que le scan peut promettre, à écrire partout pareil : **une forme à 3 mm p
 
 ### F-82 La forme régulière devinée, et la zone qui touche
 - État : en partie (« Pièce ronde » après le scan, v0.021).
-- Comportement : pendant le tour, l'app propose « On dirait un bol rond » et pose la forme régulière sur la pièce ; seules les zones où le réel s'en écarte se colorent (« ici, ce n'est pas rond : le bec »). À la fin : « bien régulière » ou « telle que scannée ». On peut toucher la zone qui doit s'emboîter : les demandes de mesure et l'étiquette de F-05 portent sur elle.
+- Comportement : pendant le tour, l'app propose « On dirait un bol rond » et pose la forme régulière sur la pièce ; seules les zones où le réel s'en écarte se colorent (« ici, ce n'est pas rond : le bec »). À la fin, une pièce ronde sort d'office en copie régulière refaite aux cotes (choix du client, 29/12) ; ses défauts réels sont effacés et l'app le dit. On peut toucher la zone qui doit s'emboîter : les demandes de mesure et l'étiquette de F-05 portent sur elle.
 - Règles et cas limites : l'épaisseur de paroi est toujours demandée au client ; la zone qui touche ne passe à « Bon pour emboîter » qu'avec une cote mesurée.
 - Critères d'acceptation : le bol sort rond, creux, à l'épaisseur tapée, le bec signalé comme écart.
 - Dépend de : F-77, F-60
 - Priorité : utile
-- Origine : proposé par les IA ; hypothèse
+- Origine : proposé par les IA et gardé par le client (copie régulière choisie le 29/12) ; détails : hypothèse
 
 ### F-83 L'attente qui travaille
 - État : à ajouter.
@@ -1335,9 +1335,9 @@ Tranchées le 29/12 par les recommandations (délégation du client), à confirm
 18. Compléter un scan et retourner la pièce (F-78) : utiles, promis seulement après un essai réussi sur l'iPhone.
 
 Questions ouvertes du 29/12 :
-7. Pour une pièce ronde comme le bol : copie « bien régulière » refaite aux cotes, ou forme exacte scannée ? (hypothèse : l'app propose les deux, « bien régulière » en premier)
-8. As-tu un pied à coulisse ou une règle sous la main quand tu scannes ?
-9. Acceptes-tu un essai gardé de 15 minutes sur trois objets (tasse mate, bol talqué, bol nu), déposé dans ton dossier Documents ?
+7. Pièce ronde : répondu le 29/12, « Copie régulière aux cotes » (pas la forme exacte scannée).
+8. Outil de mesure : répondu le 29/12, le client a un pied à coulisse ; les demandes de cote de l'app parlent de pied à coulisse.
+9. Essai gardé sur trois objets (tasse mate, bol talqué, bol nu) avec la v0.022.00 : répondu le 29/12, oui.
 
 ## 14. Consignes pour skill-plan-dev
 - 29/12, scan : livrer d'abord ce qui est sûr sans iPhone et ce qui permet de rejouer un essai (F-68, F-80, F-79, F-75, F-69), puis le filet vivant (F-71, F-73, F-70), puis les prises nettes et le recalcul à deux voies (F-72, F-76, F-77). Aucun seuil du scan ne se règle sans essai gardé. Ne jamais écrire qu'une cote vient du scan. Détail technique : echanges/cycle3-audit-scan.md et echanges/cycle3-tour1-contradicteur.md.
