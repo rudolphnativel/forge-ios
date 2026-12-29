@@ -216,6 +216,8 @@ struct AtelierSource: Hashable {
     var planarityError: Double?
     /// Plan du trou dans le repère du monde AR (mm), pour l'aperçu dans le trou réel.
     var plane: Plane?
+    /// Trou relevé au scan : « Forme seulement » tant qu'une cote n'est pas mesurée (F-81).
+    var shapeOnly = false
     /// Consigne écrite (mode Réparer).
     var instruction: String = ""
     var initialSettings = PlugSettings()

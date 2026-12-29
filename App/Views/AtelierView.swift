@@ -271,7 +271,8 @@ struct AtelierView: View {
     }
 
     private var confidence: ScanConfidence {
-        ScanAssessment.confidence(size: min(contour.size.x, contour.size.y),
+        if source.shapeOnly, !measured { return .formOnly }
+        return ScanAssessment.confidence(size: min(contour.size.x, contour.size.y),
                                   planarityError: source.planarityError, measured: measured)
     }
 
