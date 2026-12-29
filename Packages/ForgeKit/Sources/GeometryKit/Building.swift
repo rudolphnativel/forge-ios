@@ -341,14 +341,32 @@ public struct Building: Codable, Sendable, Equatable {
 
     /// Un morceau imprimable par niveau : dalle de 1,5 mm et murs, à l'échelle 1/`scale`,
     /// posé sur z = 0. Les ouvertures ne sont pas encore creusées.
-    public func model(level: Int, scale: Double = 100) -> Mesh {
+    /// Portes et fenêtres percées dans les murs de la maquette (F-32) : un bloc par ouverture, à travers le mur.
+    func openingCuts(_ r: Room, scale: Double, floor: Double) -> [Mesh] {
+        let ws = walls(of: r)
+        return r.openings.compactMap { o -> Mesh? in
+            guard let f = r.wallFrame(o.wall) else { return nil }
+            let t = (o.wall < ws.count ? ws[o.wall].thickness : wallThickness)
+            let a = f.start + f.direction * o.offset, b = f.start + f.direction * (o.offset + o.width)
+            let inIn = f.inward * (2 * scale), outOut = f.inward * (-(t + 2 * scale))
+            let quad = Contour([a + outOut, b + outOut, b + inIn, a + inIn]).counterClockwise.scaled(by: 1 / scale, around: .zero)
+            let z0 = floor + max(o.sill, 0) / scale + (o.sill <= 0 ? 0.02 : 0)
+            let z1 = floor + min(o.sill + o.height, r.height - 50) / scale
+            guard z1 > z0 + 0.2 else { return nil }
+            return extrude(quad, from: z0, to: z1)
+        }
+    }
+
+    public func model(level: Int, scale: Double = 100, openings: Bool = true) -> Mesh {
         let slab = 1.5
         var m = Mesh()
         for r in rooms(on: level) {
             let inner = r.outline.counterClockwise.scaled(by: 1 / scale, around: .zero)
             let outer = printedOuter(r, scale: scale)
             m.append(extrude(outer, from: 0, to: slab))
-            m.append(tube(outer: outer, inner: inner, from: slab - 0.01, to: slab + r.height / scale))
+            let shell = tube(outer: outer, inner: inner, from: slab - 0.01, to: slab + r.height / scale)
+            let cuts = openings ? openingCuts(r, scale: scale, floor: slab) : []
+            m.append(cuts.isEmpty ? shell : CSG.subtract(shell, all: cuts))
         }
         return m
     }

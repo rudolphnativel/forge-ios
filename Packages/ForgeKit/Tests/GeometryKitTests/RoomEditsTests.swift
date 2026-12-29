@@ -29,3 +29,31 @@ struct RoomEditsTests {
         #expect(r.nicheWarning(niche, wallThickness: 200) != nil && r.nicheWarning(niche, wallThickness: 980) == nil)
     }
 }
+
+@Suite("La niche devient une pièce (F-102)")
+struct HousePieceTests {
+    @Test func nicheShelfFitsWithClearance() throws {
+        let small = Fixture(kind: .niche, center: .zero, width: 200, depth: 150, height: 300)
+        let shelf = try #require(HousePiece.shelf(for: small))
+        #expect(shelf.elements[0].width == 196 && shelf.elements[0].length == 148 && shelf.elements[0].height == 18)
+        #expect(!(try shelf.build()).isEmpty)
+        let niche = Fixture(kind: .niche, center: .zero, width: 600, depth: 300, height: 800)
+        let part = try #require(HousePiece.shelf(for: niche))
+        #expect(part.name.hasPrefix("Taquets") && HousePiece.board(for: niche)! == (596, 298))
+        #expect(HousePiece.shelf(for: Fixture(kind: .stairs, center: .zero, width: 900, depth: 3000, height: 2700)) == nil)
+        #expect(!(try part.build()).isEmpty)
+    }
+}
+
+@Suite("Maquette percée (F-32)")
+struct ModelOpeningsTests {
+    @Test func windowIsCutThroughWall() {
+        var r = Room.rectangle(name: "Salon", level: 0, length: 5000, width: 4000)
+        r.openings = [Opening(kind: .window, wall: 0, offset: 1500, width: 1200, height: 1200, sill: 900)]
+        let b = Building(rooms: [r])
+        let plain = b.model(level: 0, scale: 100, openings: false)
+        let cut = b.model(level: 0, scale: 100)
+        #expect(!cut.isEmpty && cut.triangles.count != plain.triangles.count)
+        #expect(b.openingCuts(r, scale: 100, floor: 1.5).count == 1)
+    }
+}

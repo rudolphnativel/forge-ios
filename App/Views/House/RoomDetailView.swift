@@ -16,6 +16,7 @@ struct RoomDetailView: View {
     @State private var confirmDelete = false
     @State private var addingOpening = false
     @State private var addingFixture = false
+    @State private var makingPiece: Fixture?
 
     private var room: Room? { building.rooms.first { $0.id == roomID } }
     private var index: Int? { building.rooms.firstIndex { $0.id == roomID } }
@@ -92,6 +93,10 @@ struct RoomDetailView: View {
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if HousePiece.shelf(for: f) != nil {
+                                Button("Fabriquer", systemImage: "printer") { makingPiece = f }
+                                    .buttonStyle(.glass).labelStyle(.iconOnly)
+                            }
                             if f.recognized && !f.confirmed {
                                 Button("C'est bon") { setFixture(f.id) { $0.confirmed = true } }
                                     .buttonStyle(.glass)
@@ -142,6 +147,11 @@ struct RoomDetailView: View {
                     onChange()
                 }
             }
+            .sheet(item: $makingPiece) { f in
+                NavigationStack {
+                    CreateView(path: .constant(NavigationPath()), initialPart: HousePiece.shelf(for: f), initialNote: pieceNote(f))
+                }
+            }
             .alert("Renommer la salle", isPresented: $renaming) {
                 TextField("Nom", text: $newName)
                 Button("OK") {
@@ -160,6 +170,13 @@ struct RoomDetailView: View {
         } else {
             ContentUnavailableView("Salle supprimée", systemImage: "trash")
         }
+    }
+
+    private func pieceNote(_ f: Fixture) -> String {
+        if let shelf = HousePiece.shelf(for: f), shelf.name.hasPrefix("Taquets"), let b = HousePiece.board(for: f) {
+            return "La tablette (\(Measure.mm(b.width)) × \(Measure.mm(b.depth))) est plus grande que le plateau : coupe-la dans une planche, et imprime ces deux taquets. \(HousePiece.warning)"
+        }
+        return HousePiece.warning
     }
 
     private func thickness(_ w: Wall) -> String {

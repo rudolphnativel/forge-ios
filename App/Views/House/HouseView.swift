@@ -371,7 +371,7 @@ struct HouseView: View {
         }
         project?.building = building
         project?.summary = "\(building.rooms.count) salle\(building.rooms.count > 1 ? "s" : "") · \(building.levels.count) niveau\(building.levels.count > 1 ? "x" : "")"
-        let m = building.model(level: building.levels.first ?? 0)
+        let m = building.model(level: building.levels.first ?? 0, openings: false)
         if !m.isEmpty {
             project?.meshData = MeshExporter.binarySTL(m, header: building.name)
         }

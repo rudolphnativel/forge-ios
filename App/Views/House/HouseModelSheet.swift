@@ -42,7 +42,7 @@ struct HouseModelSheet: View {
                     Label("Plus grand qu'un plateau courant (25 cm) : choisis une échelle plus petite.", systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(Theme.accent)
                 }
-                Text("Imprime chaque niveau à part et empile-les ; le toit s'imprime à plat. Portes et fenêtres pas encore percées.")
+                Text("Imprime chaque niveau à part et empile-les ; le toit s'imprime à plat. Portes et fenêtres sont percées dans les murs.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 Spacer()
                 PrimaryButton("Exporter ce morceau", systemImage: "square.and.arrow.up") {

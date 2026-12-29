@@ -26,6 +26,9 @@ struct CreateView: View {
     var project: Project?
     /// Pièce de départ donnée par l'écran qui ouvre Créer (projet enregistré).
     var initialStart: FreeStart?
+    /// Pièce déjà préparée (tablette de niche, F-102) et la phrase à afficher avec.
+    var initialPart: FreePart?
+    var initialNote: String?
     @Environment(\.modelContext) private var context
 
     @State private var part: FreePart?
@@ -435,6 +438,10 @@ struct CreateView: View {
             }
             rebuild()
             saved = true
+        } else if let initialPart {
+            part = initialPart
+            note = initialNote
+            rebuild()
         } else if let initialStart {
             setStart(initialStart)
         } else if let pending = FreeStart.pending {

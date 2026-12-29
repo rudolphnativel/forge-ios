@@ -49,3 +49,42 @@ extension Room {
         return "Cette niche (\(Int((f.depth / 10).rounded())) cm) est plus profonde que le mur (\(Int((wallThickness / 10).rounded())) cm) : vérifie l'une des deux cotes."
     }
 }
+
+/// La niche devient une pièce (F-102) : tablette aux cotes du creux, en millimètres d'impression.
+public enum HousePiece {
+    /// Jeu laissé de chaque côté pour que la tablette entre.
+    public static let clearance = 2.0
+    public static let thickness = 18.0
+
+    /// Tablette pour une niche (posée dans le creux) ou un dessus de radiateur (qui déborde un peu).
+    /// Trop grande pour le plateau : deux taquets imprimés, la tablette se coupe dans une planche.
+    public static func shelf(for f: Fixture) -> FreePart? {
+        let w: Double, d: Double, name: String
+        switch f.kind {
+        case .niche: w = f.width - 2 * clearance; d = f.depth - clearance; name = "Tablette de niche"
+        case .radiator: w = f.width + 40; d = f.depth + 60; name = "Dessus de radiateur"
+        default: return nil
+        }
+        if max(w, d) <= FreePart.maxSize {
+            return FreePart(name: name, elements: [FreeElement(shape: .box, width: w, length: d, height: thickness, cornerRadius: 1)])
+        }
+        // Deux taquets en L de 40 mm de large, profonds comme la tablette (au plus le plateau).
+        let depth = min(d, FreePart.maxSize)
+        return FreePart(name: "Taquets pour \(name.lowercased())", elements: [
+            FreeElement(shape: .box, width: 40, length: depth, height: 6, cornerRadius: 1),
+            FreeElement(shape: .box, width: 40, length: 6, height: 40, x: 0, y: -depth / 2 + 3, z: 0),
+        ])
+    }
+
+    /// Planche à couper quand la tablette ne tient pas sur le plateau.
+    public static func board(for f: Fixture) -> (width: Double, depth: Double)? {
+        switch f.kind {
+        case .niche: return (f.width - 2 * clearance, f.depth - clearance)
+        case .radiator: return (f.width + 40, f.depth + 60)
+        default: return nil
+        }
+    }
+
+    /// Ce qu'il faut confirmer avant d'imprimer : le relevé ne donne les cotes qu'à 10 à 20 cm près.
+    public static let warning = "Cotes tirées du relevé de la maison, à 10 à 20 cm près : mesure le creux au mètre ou au pied à coulisse avant d'imprimer."
+}
