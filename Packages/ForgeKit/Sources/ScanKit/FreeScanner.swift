@@ -11,7 +11,8 @@ import SwiftUI
 import UIKit
 
 /// Scan libre d'un objet : on touche l'objet, une boîte mesurée par le LiDAR se pose autour ;
-/// on tourne comme on veut, un dôme de points s'allume à mesure que chaque angle est vu.
+/// on tourne comme on veut, un dôme de points s'allume à mesure que chaque angle est vu, et un
+/// filet se tisse sur la pièce seule à partir des profondeurs fusionnées (`DepthFusion`).
 ///
 /// À chaque nouvel angle, l'iPhone garde une photo et sa carte de profondeur LiDAR (écrites hors
 /// du fil de l'écran). À la fin, la reconstruction d'Apple recalcule l'objet à partir des photos ;
@@ -64,6 +65,30 @@ public final class FreeScanner {
     @ObservationIgnored private let writer = TakeWriter()
     /// Maillage LiDAR de l'objet, gardé à la fin du scan : repli si le recalcul des photos échoue.
     @ObservationIgnored private var lidarMesh: Mesh?
+    /// Le repli est la surface fusionnée (déjà sans table) plutôt que le maillage de la salle.
+    @ObservationIgnored private var lidarIsFused = false
+
+    /// Feu vert (trois secondes après le toucher) : verdict, cause et remède.
+    public private(set) var seeVerdict: SeeCheck.Verdict?
+    public private(set) var seeCause: String?
+    /// Surface de la pièce vue par le laser (filet).
+    public private(set) var surfaceCoverage: SurfaceCoverage?
+    public private(set) var finalSurface: SurfaceCoverage?
+    /// Réponse « creuse · pleine · je ne sais pas » (nil tant qu'elle n'est pas donnée).
+    public private(set) var hollow: Hollow?
+
+    public enum Hollow: String, CaseIterable, Sendable {
+        case hollow = "creuse", solid = "pleine", unknown = "je ne sais pas"
+        public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    }
+
+    @ObservationIgnored private var fusion: FusionWorker?
+    @ObservationIgnored private var fusing = false
+    @ObservationIgnored private var lastFuse = Date.distantPast
+    @ObservationIgnored private var seeCheck = SeeCheck()
+    @ObservationIgnored private var net: ModelEntity?
+    @ObservationIgnored private var gapMarker: ModelEntity?
+    @ObservationIgnored private var netAnchor: AnchorEntity?
 
     public init() {
         ScanDrafts.purgeOld()
@@ -90,8 +115,8 @@ public final class FreeScanner {
             config.frameSemantics.insert(.smoothedSceneDepth)
         }
         config.environmentTexturing = .none
-        // Le maillage LiDAR en fil de fer (celui de la salle, remplacé par le filet de l'objet en v0.023).
-        view.debugOptions.insert(.showSceneUnderstanding)
+        // Le filet affiché est celui de la pièce seule (fusion des profondeurs), pas celui de la salle.
+        view.debugOptions.remove(.showSceneUnderstanding)
         view.session.run(config, options: reset ? [.resetTracking, .removeExistingAnchors] : [])
         if motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive {
             motion.deviceMotionUpdateInterval = 1.0 / 30
@@ -141,6 +166,11 @@ public final class FreeScanner {
                         device: UIDevice.current.model, box: found)
         started = Date()
         buildDome(for: found)
+        fusion = FusionWorker(box: found)
+        seeCheck = SeeCheck()
+        seeVerdict = nil
+        seeCause = nil
+        surfaceCoverage = nil
         phase = .scanning
         let s = found.size
         hint = "Objet de \(Int(s.x.rounded())) × \(Int(s.y.rounded())) × \(Int(s.z.rounded())) mm : tourne autour, à sa hauteur"
@@ -169,7 +199,20 @@ public final class FreeScanner {
         coverage = nil
         finalCoverage = nil
         lidarMesh = nil
+        lidarIsFused = false
         usedLidarOnly = false
+        fusion = nil
+        fusing = false
+        lastFuse = .distantPast
+        seeVerdict = nil
+        seeCause = nil
+        surfaceCoverage = nil
+        finalSurface = nil
+        hollow = nil
+        netAnchor?.removeFromParent()
+        netAnchor = nil
+        net = nil
+        gapMarker = nil
         keptTake = nil
         photoCount = 0
         lastPose = nil
@@ -281,6 +324,8 @@ public final class FreeScanner {
             refuse("trop rapide", hint: "Plus lentement")
             return
         }
+        let depth = Self.depthFrame(from: frame)
+        if let depth { feed(depth, box: box) }
         let camera = Self.mm(position)
         let center = box.base + box.floor.normal * (box.height / 2)
         let distance = camera.distance(to: center)
@@ -304,18 +349,131 @@ public final class FreeScanner {
             due = true
         }
         if due {
-            guard capture(frame, box: box) else { return }
+            guard capture(frame, depth: depth, box: box) else { return }
             lastShotPose = pose
             photoCount += 1
             coverage = cov
             if newCell, let cell = ScanCoverage.cell(camera: camera, center: box.base) { light(cell) }
         }
-        hint = cov.nextHint ?? "C'est bon : tu peux terminer"
+        hint = surfaceHint ?? cov.nextHint ?? "C'est bon : tu peux terminer"
+    }
+
+    /// Ce que le filet dit qu'il manque : le dessus, l'intérieur, la plus grande zone jamais vue.
+    private var surfaceHint: String? {
+        guard let s = surfaceCoverage, let box else { return nil }
+        if !s.topSeen && photoCount >= 8 {
+            return hollow == .hollow ? "Passe au-dessus à 30 cm et regarde dedans"
+                                     : "Passe au-dessus de la pièce, à 30 cm"
+        }
+        return s.gapHint(objectCenter: box.base + box.floor.normal * (box.height / 2))
+    }
+
+    /// Réponse à « Ta pièce est creuse · pleine · je ne sais pas ».
+    public func setHollow(_ answer: Hollow) {
+        hollow = answer
+        take?.hollow = answer.rawValue
+        ForgeLog.write("Scan libre : pièce dite \(answer.rawValue)")
+    }
+
+    // MARK: Filet et feu vert
+
+    /// Confie la profondeur au feu vert (trois premières secondes) et à la fusion (deux fois par seconde).
+    private func feed(_ depth: DepthFrame, box: ObjectBox) {
+        if seeVerdict == nil {
+            seeCheck.add(depth, box: box)
+            if Date().timeIntervalSince(started) >= 3, seeCheck.frames >= 4 {
+                let verdict = seeCheck.verdict
+                seeVerdict = verdict
+                seeCause = seeCheck.cause
+                take?.seeVerdict = verdict.rawValue
+                take?.seeMeasures = seeCheck.measures
+                let m = seeCheck.measures.sorted { $0.key < $1.key }.map { "\($0.key) \(String(format: "%.2f", $0.value))" }
+                ForgeLog.write("Scan libre : feu vert « \(verdict.title) » (\(m.joined(separator: ", ")))")
+            }
+        }
+        guard let fusion, !fusing, Date().timeIntervalSince(lastFuse) >= 0.5 else { return }
+        fusing = true
+        lastFuse = Date()
+        Task { [weak self] in
+            let result = await fusion.add(depth)
+            guard let self else { return }
+            self.fusing = false
+            guard self.phase == .scanning else { return }
+            self.surfaceCoverage = result.coverage
+            self.drawNet(result.mesh, views: result.views, gap: result.coverage.largestGapArea >= 600 ? result.coverage.largestGapCenter : nil)
+        }
+    }
+
+    /// Dessine le filet de la pièce : traits rouges où le laser n'a rien vu, gris vu une fois, orange bien vu.
+    private func drawNet(_ mesh: Mesh, views: [Int], gap: Vec3?) {
+        guard let view else { return }
+        if netAnchor == nil {
+            let anchor = AnchorEntity(world: .zero)
+            view.scene.addAnchor(anchor)
+            netAnchor = anchor
+        }
+        guard let netAnchor else { return }
+        if let resource = Self.netResource(mesh, views: views) {
+            if let net {
+                net.model = ModelComponent(mesh: resource, materials: Self.netMaterials)
+            } else {
+                let entity = ModelEntity(mesh: resource, materials: Self.netMaterials)
+                netAnchor.addChild(entity)
+                net = entity
+            }
+        }
+        if let gap {
+            if gapMarker == nil {
+                let marker = ModelEntity(mesh: .generateSphere(radius: 0.008),
+                                         materials: [UnlitMaterial(color: UIColor.systemRed.withAlphaComponent(0.9))])
+                netAnchor.addChild(marker)
+                gapMarker = marker
+            }
+            gapMarker?.position = Self.ark(gap)
+            gapMarker?.isEnabled = true
+        } else {
+            gapMarker?.isEnabled = false
+        }
+    }
+
+    static let netMaterials: [any RealityKit.Material] = {
+        func lines(_ color: UIColor) -> UnlitMaterial {
+            var m = UnlitMaterial(color: color)
+            m.triangleFillMode = .lines
+            return m
+        }
+        return [lines(UIColor.systemRed.withAlphaComponent(0.8)),
+                lines(UIColor(white: 0.85, alpha: 0.8)),
+                lines(UIColor(red: 0.96, green: 0.45, blue: 0.10, alpha: 1))]
+    }()
+
+    /// Maillage RealityKit du filet (m, y en haut), une matière par nombre de vues.
+    static func netResource(_ mesh: Mesh, views: [Int]) -> MeshResource? {
+        guard !mesh.triangles.isEmpty, views.count == mesh.triangles.count else { return nil }
+        var positions: [SIMD3<Float>] = []
+        positions.reserveCapacity(mesh.vertices.count)
+        for v in mesh.vertices { positions.append(ark(v)) }
+        var indices: [UInt32] = []
+        indices.reserveCapacity(mesh.triangles.count * 3)
+        var parts: [UInt32] = []
+        parts.reserveCapacity(mesh.triangles.count)
+        for (n, t) in mesh.triangles.enumerated() {
+            indices.append(UInt32(t.a))
+            indices.append(UInt32(t.b))
+            indices.append(UInt32(t.c))
+            let v = views[n]
+            parts.append(v == 0 ? 0 : (v == 1 ? 1 : 2))
+        }
+        var descriptor = MeshDescriptor(name: "filet")
+        descriptor.positions = MeshBuffers.Positions(positions)
+        descriptor.primitives = .triangles(indices)
+        descriptor.materials = .perFace(parts)
+        return try? MeshResource.generate(from: [descriptor])
     }
 
     /// Prépare la prise (copies légères) et la confie à l'écrivain, hors du fil de l'écran.
-    private func capture(_ frame: ARFrame, box: ObjectBox) -> Bool {
-        guard let draft, let depth = Self.depthFrame(from: frame) else {
+    private func capture(_ frame: ARFrame, depth: DepthFrame?, box: ObjectBox) -> Bool {
+        guard let draft, let depth else {
             refuse("pas de profondeur", hint: "Je ne mesure rien : rapproche-toi")
             return false
         }
@@ -365,6 +523,10 @@ public final class FreeScanner {
     /// Ce qui manque encore (vide si le scan est assez complet).
     public var missing: [String] {
         var list = coverage?.weaknesses ?? ["Rien n'a encore été vu"]
+        if let s = surfaceCoverage {
+            if !s.topSeen && !list.contains(where: { $0.contains("dessus") }) { list.append("Le dessus n'a pas été vu par le laser") }
+            if s.largestGapArea >= 600 { list.append("Une zone de la pièce n'a jamais été vue (point rouge)") }
+        }
         if photoCount < 20 { list.insert("Encore quelques photos (\(photoCount) sur 20 au moins)", at: 0) }
         return list
     }
@@ -378,15 +540,32 @@ public final class FreeScanner {
             return
         }
         timer?.invalidate()
+        var roomMesh: Mesh?
         if let frame = view?.session.currentFrame, let box {
-            lidarMesh = Self.lidarMesh(from: frame, box: box)
+            roomMesh = Self.lidarMesh(from: frame, box: box)
         }
         finalCoverage = coverage
         view?.session.pause()
         motion.stopDeviceMotionUpdates()
         saveTake()
-        ForgeLog.write("Scan libre : fin du tour, \(photoCount) photos, note \(coverage?.score ?? 0)")
-        reconstruct()
+        phase = .reconstructing(0)
+        let fusion = self.fusion
+        task = Task { [weak self] in
+            // Le modèle « laser seul » : la surface fusionnée, ou à défaut le maillage de la salle rogné.
+            let fused = await fusion?.final()
+            guard let self else { return }
+            if let fused, fused.mesh.triangles.count >= 50 {
+                self.lidarMesh = fused.mesh
+                self.lidarIsFused = true
+                self.finalSurface = fused.coverage
+            } else {
+                self.lidarMesh = roomMesh
+                self.lidarIsFused = false
+                self.finalSurface = self.surfaceCoverage
+            }
+            ForgeLog.write("Scan libre : fin du tour, \(self.photoCount) photos, note \(self.coverage?.score ?? 0), surface vue \(self.finalSurface?.score ?? 0) %")
+            self.reconstruct()
+        }
     }
 
     /// Relance le calcul sur les photos gardées, sans refaire le tour.
@@ -449,7 +628,7 @@ public final class FreeScanner {
             phase = .failed(message)
             return
         }
-        let cleaned = ScanCleanup.removingTable(from: mesh) ?? mesh.placedOnBed()
+        let cleaned = lidarIsFused ? mesh.placedOnBed() : (ScanCleanup.removingTable(from: mesh) ?? mesh.placedOnBed())
         let url = draft.appending(path: "piece-lidar.stl")
         do {
             try MeshExporter.binarySTL(cleaned, header: "Forge LiDAR").write(to: url)
@@ -605,6 +784,32 @@ public final class FreeScanner {
             let report = self.report
             Task { @MainActor in report(.resumed) }
         }
+    }
+}
+
+/// Fusion des profondeurs, hors du fil de l'écran.
+actor FusionWorker {
+    struct Result: Sendable {
+        var mesh: Mesh
+        var views: [Int]
+        var coverage: SurfaceCoverage
+    }
+
+    private var fusion: DepthFusion
+
+    init(box: ObjectBox) { fusion = DepthFusion(box: box) }
+
+    /// Ajoute une carte de profondeur et rend le filet à jour.
+    func add(_ frame: DepthFrame) -> Result {
+        fusion.integrate(frame)
+        let (mesh, views) = fusion.surfaceWithViews()
+        return Result(mesh: mesh, views: views, coverage: fusion.coverage())
+    }
+
+    /// Surface finale de la pièce (petits morceaux détachés retirés).
+    func final() -> Result {
+        let mesh = fusion.surface().keepingLargeComponents(minimumShare: 0.05)
+        return Result(mesh: mesh, views: [], coverage: fusion.coverage())
     }
 }
 
