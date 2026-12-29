@@ -368,6 +368,7 @@ struct LevelCaptureRepresentable: UIViewRepresentable {
 
         func captureView(didPresent processedResult: CapturedRoom, error: (any Error)?) {
             let room: CapturedRoom? = error == nil ? processedResult : nil
+            let model = self.model
             Task { @MainActor in model.received(room) }
         }
     }
