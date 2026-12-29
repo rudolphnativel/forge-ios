@@ -701,7 +701,10 @@ struct CreateView: View {
             let url = try res.get()
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            useStart(FreeStart(name: url.deletingPathExtension().lastPathComponent, mesh: try ModelImport.load(url)))
+            var mesh = try ModelImport.load(url)
+            // Scans USD/PLY : y vers le haut → z vers le haut.
+            if !["stl", "obj"].contains(url.pathExtension.lowercased()) { mesh = mesh.mapped { Vec3($0.x, -$0.z, $0.y) } }
+            useStart(FreeStart(name: url.deletingPathExtension().lastPathComponent, mesh: mesh))
         } catch {
             self.error = error.localizedDescription
         }

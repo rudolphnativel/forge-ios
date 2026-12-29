@@ -29,6 +29,8 @@ public final class FullCapture {
     public private(set) var phase: Phase = .idle
     public private(set) var passCount = 0
     public private(set) var feedback: String?
+    /// L'iPhone a signalé un objet sans motif (clair, translucide, uni) : le retourner ne marchera pas bien.
+    public private(set) var lacksTexture = false
 
     @ObservationIgnored public private(set) var session: ObjectCaptureSession?
     @ObservationIgnored private var folder: URL?
@@ -53,6 +55,9 @@ public final class FullCapture {
             try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
             try FileManager.default.createDirectory(at: checkpoints, withIntermediateDirectories: true)
             folder = base
+            passCount = 0
+            lacksTexture = false
+            feedback = nil
 
             var config = ObjectCaptureSession.Configuration()
             config.checkpointDirectory = checkpoints
@@ -98,6 +103,7 @@ public final class FullCapture {
                 for await set in s.feedbackUpdates {
                     let text = Self.describe(set)
                     if text != self?.feedback { ForgeLog.write("Copier : conseil → \(text ?? "aucun") \(set)") }
+                    if set.contains(.objectNotFlippable) { self?.lacksTexture = true }
                     self?.feedback = text
                 }
             },
@@ -213,6 +219,10 @@ public final class FullCapture {
         do {
             var config = PhotogrammetrySession.Configuration()
             config.checkpointDirectory = base.appending(path: "Checkpoints", directoryHint: .isDirectory)
+            // Les photos d'Object Capture se suivent : l'ordre aide à les relier.
+            config.sampleOrdering = .sequential
+            // Objet clair ou sans motif (plastique, pièce peinte unie) : chercher plus de points.
+            config.featureSensitivity = .high
             let ps = try PhotogrammetrySession(input: images, configuration: config)
             try ps.process(requests: [.modelFile(url: output)])
             for try await event in ps.outputs {
@@ -243,6 +253,9 @@ public final class FullCapture {
         if set.contains(.objectTooFar) { return "Rapproche-toi" }
         if set.contains(.movingTooFast) { return "Plus lentement" }
         if set.contains(.environmentTooDark) { return "Il faut plus de lumière" }
+        if set.contains(.environmentLowLight) { return "Un peu plus de lumière aiderait" }
+        if set.contains(.objectNotDetected) { return "Je ne vois pas l'objet : rapproche-toi, fond à motif dessous" }
+        if set.contains(.objectNotFlippable) { return "Objet sans motif : un peu de talc ou de spray mat aidera" }
         if set.contains(.outOfFieldOfView) { return "Garde la pièce dans le cadre" }
         return nil
     }
