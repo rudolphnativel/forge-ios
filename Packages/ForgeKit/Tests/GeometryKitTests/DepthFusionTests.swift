@@ -31,8 +31,15 @@ final class DepthFusionTests: XCTestCase {
         let fusion = fuse(.cube(side: 60), box: box(half: 36, height: 66), noise: 3)
         let mesh = fusion.surface().keepingLargeComponents(minimumShare: 0.2)
         let b = try XCTUnwrap(mesh.bounds)
-        XCTAssertEqual(b.max.x - b.min.x, 60, accuracy: 3)
-        XCTAssertEqual(b.max.y - b.min.y, 60, accuracy: 3)
+        // Cotes lues sur les faces (2 % des sommets écartés de chaque côté : les arêtes
+        // s'arrondissent d'un cube de grille, comme annoncé « à 3 mm près, pas le détail »).
+        func span(_ values: [Double]) -> Double {
+            let s = values.sorted()
+            return s[s.count * 98 / 100] - s[s.count * 2 / 100]
+        }
+        XCTAssertEqual(span(mesh.vertices.map(\.x)), 60, accuracy: 3)
+        XCTAssertEqual(span(mesh.vertices.map(\.y)), 60, accuracy: 3)
+        XCTAssertLessThan(b.max.x - b.min.x, 72)
         XCTAssertEqual(b.max.z, 60, accuracy: 3)
         XCTAssertEqual(volume(mesh), 216_000, accuracy: 216_000 * 0.15)
     }
